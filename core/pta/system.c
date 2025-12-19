@@ -9,6 +9,7 @@
 #include <crypto/crypto.h>
 #include <kernel/huk_subkey.h>
 #include <kernel/ldelf_loader.h>
+#include <kernel/ts_store.h>
 #include <kernel/msg_param.h>
 #include <kernel/pseudo_ta.h>
 #include <kernel/tpm.h>
@@ -19,7 +20,9 @@
 #include <mm/vm.h>
 #include <pta_system.h>
 #include <stdlib.h>
+#include <stdlib_ext.h>
 #include <string.h>
+#include <string_ext.h>
 #include <tee_api_defines_extensions.h>
 #include <tee_api_defines.h>
 #include <tee/tee_supp_plugin_rpc.h>
@@ -130,6 +133,132 @@ static TEE_Result system_derive_ta_unique_key(struct user_mode_ctx *uctx,
 out:
 	bb_free_wipe(subkey_bbuf, params[1].memref.size);
 	bb_free_wipe(data, data_len);
+	return res;
+}
+
+TEE_Result system_get_ta_version(struct user_mode_ctx *uctx,
+				 uint32_t *svn)
+{
+	struct user_ta_ctx *utc = NULL;
+
+	if (!is_user_ta_ctx(uctx->ts_ctx)) {
+		EMSG("Caller is not a user TA");
+		return TEE_ERROR_ACCESS_DENIED;
+	}
+
+	utc = to_user_ta_ctx(uctx->ts_ctx);
+	if (utc->ta_ctx.is_initializing || !utc->ta_version_valid) {
+		EMSG("Loaded TA has no authenticated SVN");
+		return TEE_ERROR_ACCESS_DENIED;
+	}
+
+	*svn = utc->ta_version;
+	return TEE_SUCCESS;
+}
+
+static TEE_Result system_derive_ta_svn_key(struct user_mode_ctx *uctx,
+					   uint32_t param_types,
+					   TEE_Param params[TEE_NUM_PARAMS])
+{
+	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t access_flags = TEE_MEMORY_ACCESS_WRITE |
+			       TEE_MEMORY_ACCESS_ANY_OWNER |
+			       TEE_MEMORY_ACCESS_SECURE;
+	uint32_t exp_pt = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INPUT,
+					  TEE_PARAM_TYPE_VALUE_INPUT,
+					  TEE_PARAM_TYPE_MEMREF_INPUT,
+					  TEE_PARAM_TYPE_MEMREF_OUTPUT);
+	uint32_t ta_version = 0;
+	uint32_t svn = params[1].value.a;
+	uint32_t svn_key_stack_size = params[0].value.b;
+	uint32_t i = 0;
+	uint8_t key[TA_DERIVED_KEY_MAX_SIZE] = { 0 };
+	uint8_t next_key[TA_DERIVED_KEY_MAX_SIZE] = { 0 };
+	size_t key_size = params[0].value.a;
+	size_t extra_data_size = params[2].memref.size;
+	size_t data_len = 0;
+	void *ctx = NULL;
+	uint8_t *data = NULL;
+
+	if (exp_pt != param_types)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	if (params[1].value.b ||
+	    !svn_key_stack_size || svn_key_stack_size > 4096 ||
+	    svn >= svn_key_stack_size ||
+	    key_size < TA_DERIVED_KEY_MIN_SIZE ||
+	    key_size > TA_DERIVED_KEY_MAX_SIZE ||
+	    extra_data_size > TA_DERIVED_EXTRA_DATA_MAX_SIZE ||
+	    params[3].memref.size != key_size ||
+	    !params[3].memref.buffer) {
+		EMSG("%s bad parameters", __func__);
+		return TEE_ERROR_BAD_PARAMETERS;
+	}
+
+	res = vm_check_access_rights(uctx, access_flags,
+				     (uaddr_t)params[3].memref.buffer,
+				     key_size);
+	if (res != TEE_SUCCESS)
+		return TEE_ERROR_SECURITY;
+
+	res = system_get_ta_version(uctx, &ta_version);
+	if (res) {
+		EMSG("%s unable to get TA version", __func__);
+		return res;
+	}
+
+	if (svn > ta_version) {
+		EMSG("%s requested SVN exceeds TA version", __func__);
+		return TEE_ERROR_ACCESS_DENIED;
+	}
+
+	data_len = sizeof(TEE_UUID) + extra_data_size;
+	data = bb_alloc(data_len);
+	if (!data)
+		return TEE_ERROR_OUT_OF_MEMORY;
+	memcpy(data, &uctx->ts_ctx->uuid, sizeof(TEE_UUID));
+	res = copy_from_user(data + sizeof(TEE_UUID), params[2].memref.buffer,
+			     extra_data_size);
+	if (res)
+		goto out;
+
+	res = huk_subkey_derive(HUK_SUBKEY_TA_SVN, data, data_len, key,
+				key_size);
+	if (res)
+		goto out;
+
+	res = crypto_mac_alloc_ctx(&ctx, TEE_ALG_HMAC_SHA256);
+	if (res)
+		goto out;
+
+	for (i = svn_key_stack_size; i > svn; i--) {
+		uint32_t index = i - 1;
+		uint8_t encoded_svn[] = {
+			index, index >> 8, index >> 16, index >> 24
+		};
+
+		res = crypto_mac_init(ctx, key, key_size);
+		if (res)
+			goto out;
+
+		res = crypto_mac_update(ctx, encoded_svn, sizeof(encoded_svn));
+		if (res)
+			goto out;
+
+		res = crypto_mac_final(ctx, next_key, key_size);
+		if (res)
+			goto out;
+		memcpy(key, next_key, key_size);
+	}
+
+	res = copy_to_user(params[3].memref.buffer, key, key_size);
+out:
+	crypto_mac_free_ctx(ctx);
+	bb_free_wipe(data, data_len);
+	memzero_explicit(key, sizeof(key));
+	memzero_explicit(next_key, sizeof(next_key));
+	if (res)
+		EMSG("%s key derivation failed: %#"PRIx32, __func__, res);
 	return res;
 }
 
@@ -389,6 +518,8 @@ static TEE_Result invoke_command(void *sess_ctx __unused, uint32_t cmd_id,
 		return system_get_tpm_event_log(param_types, params);
 	case PTA_SYSTEM_SUPP_PLUGIN_INVOKE:
 		return system_supp_plugin_invoke(param_types, params);
+	case PTA_SYSTEM_DERIVE_TA_SVN_KEY:
+		return system_derive_ta_svn_key(uctx, param_types, params);
 	default:
 		break;
 	}

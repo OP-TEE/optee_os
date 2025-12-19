@@ -6,7 +6,10 @@
 #ifndef __PTA_SYSTEM_H
 #define __PTA_SYSTEM_H
 
+#include <tee_api_types.h>
 #include <util.h>
+
+struct user_mode_ctx;
 
 /*
  * Interface to the pseudo TA, which is provides misc. auxiliary services,
@@ -200,5 +203,44 @@
  * [out]    value[3].a       output length of data
  */
 #define PTA_SYSTEM_SUPP_PLUGIN_INVOKE	13
+/*
+ * Derives one UUID- and SVN-bound key from a dedicated HUK domain. Both this
+ * command and PTA_SYSTEM_DERIVE_TA_UNIQUE_KEY may be used by the same TA.
+ * The requested SVN must be less than the number of keys to derive,
+ * and no greater than the TA version. Requesting a newer
+ * SVN returns TEE_ERROR_ACCESS_DENIED.
+ *
+ * The chain starts at KDF(HUK_SUBKEY_TA_SVN, UUID || extra data).
+ * Each step derives K[i] = HMAC-SHA256(K[i + 1], LE32(i)), truncated to the
+ * requested key size, starting at the number of keys minus one.
+ * Disclosure of K[i] permits derivation of all lower-SVN keys.
+ * UUID, extra data, key size and number of keys must match when recovering
+ * an older key. Changing the chain length changes all keys.
+ *
+ * The TA can store the encryption SVN in its ciphertext header and request
+ * that key when decrypting. Authenticate the header along with the ciphertext.
+ *
+ * Authorization uses the SVN recorded from the authenticated main TA image
+ * during loading, not a new store lookup. If no authenticated SVN is available,
+ * the command returns TEE_ERROR_ACCESS_DENIED. In particular, stores without a
+ * get_version callback do not implicitly authorize SVN 0.
+ *
+ * This replaces the former stack command at ID 14 and changes its parameters
+ * and derived keys. Existing callers and ciphertext require migration.
+ *
+ * [in]  params[0].value.a         Size of each key (16 through 32 bytes)
+ * [in]  params[0].value.b         Number of keys to derive (1 through 4096,
+ *                               should be 2048)
+ * [in]  params[1].value.a         Requested SVN (less than params[0].value.b)
+ * [in]  params[1].value.b         Reserved, must be zero
+ * [in]  params[2].memref.buffer   Extra data buffer for key derivation
+ * [in]  params[2].memref.size     Extra data size (max 1024 bytes)
+ * [out] params[3].memref.buffer   Secure buffer for one derived key
+ * [in]  params[3].memref.size     Key size (16 through 32 bytes),
+ *                               must equal params[0].value.a
+ */
+#define PTA_SYSTEM_DERIVE_TA_SVN_KEY 14
 
+TEE_Result system_get_ta_version(struct user_mode_ctx *uctx,
+				 uint32_t *svn);
 #endif /* __PTA_SYSTEM_H */
