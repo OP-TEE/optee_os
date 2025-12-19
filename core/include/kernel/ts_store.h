@@ -52,6 +52,13 @@ struct ts_store_ops {
 	TEE_Result (*read)(struct ts_store_handle *h, void *data_core,
 			   void *data_user, size_t len);
 	/*
+	 * Get the authenticated TA version after all get_size() bytes have
+	 * been read successfully. Return TEE_ERROR_NOT_SUPPORTED if the image
+	 * has no version metadata. This callback is optional.
+	 */
+	TEE_Result (*get_version)(struct ts_store_handle *h,
+				  uint32_t *version);
+	/*
 	 * Close a TS handle. Do nothing if @h == NULL.
 	 */
 	void (*close)(struct ts_store_handle *h);
