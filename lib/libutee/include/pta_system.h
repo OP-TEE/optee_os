@@ -6,7 +6,10 @@
 #ifndef __PTA_SYSTEM_H
 #define __PTA_SYSTEM_H
 
+#include <tee_api_types.h>
 #include <util.h>
+
+struct user_mode_ctx;
 
 /*
  * Interface to the pseudo TA, which is provides misc. auxiliary services,
@@ -200,5 +203,36 @@
  * [out]    value[3].a       output length of data
  */
 #define PTA_SYSTEM_SUPP_PLUGIN_INVOKE	13
+/*
+ * Derives a key bound to the TA UUID and a requested TA version from a
+ * dedicated HUK domain. This command and PTA_SYSTEM_DERIVE_TA_UNIQUE_KEY may
+ * be used by the same TA.
+ *
+ * The key is derived as:
+ * huk_subkey_derive(HUK_SUBKEY_TA_VERSION,
+ *                   UUID || LE32(requested version) || extra data)
+ *
+ * Keys for different TA versions are independent. A TA may request the key
+ * for its own TA version or any older version; requesting a newer version
+ * returns TEE_ERROR_ACCESS_DENIED. The TA can store the TA version used for
+ * encryption in its ciphertext header and request that key when decrypting.
+ * Authenticate the header along with the ciphertext.
+ *
+ * Authorization uses the TA version recorded from the authenticated main TA
+ * image during loading, not a new store lookup. If no authenticated TA version
+ * is available, the command returns TEE_ERROR_ACCESS_DENIED. In particular,
+ * stores without a get_version callback do not implicitly authorize TA
+ * version 0.
+ *
+ * [in]  params[0].memref.buffer   Extra data buffer for key derivation
+ * [in]  params[0].memref.size     Extra data size (max 1024 bytes)
+ * [in]  params[1].value.a         Key size (16 through 32 bytes)
+ * [in]  params[1].value.b         Requested TA version
+ * [out] params[2].memref.buffer   Secure buffer for the derived key
+ * [in]  params[2].memref.size     Key size, must equal params[1].value.a
+ */
+#define PTA_SYSTEM_DERIVE_TA_VERSION_KEY 14
 
+TEE_Result system_get_ta_version(struct user_mode_ctx *uctx,
+				 uint32_t *version);
 #endif /* __PTA_SYSTEM_H */
