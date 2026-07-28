@@ -5,7 +5,11 @@
 
 #include <assert.h>
 #include <hwkm.h>
+#include <hwkm_priv.h>
 #include <hwkm_regs.h>
+#include <mm/core_memprot.h>
+#include <mm/core_mmu.h>
+#include <platform_config.h>
 #include <io.h>
 #include <kernel/delay.h>
 #include <string.h>
@@ -477,6 +481,44 @@ static int master_run_transaction(const uint32_t *cmd, size_t cmd_words,
 				    cmd, cmd_words, rsp, rsp_words);
 }
 
+static int ice_run_transaction(const uint32_t *cmd, size_t cmd_words,
+			       uint32_t *rsp, size_t rsp_words)
+{
+	struct hwkm_drv_ctx *ctx;
+	int rc = HWKM_ERR_GENERIC;
+	vaddr_t ice_base;
+
+	ctx = hwkm_get_context();
+	if (!ctx)
+		return HWKM_ERR_INVALID_ARG;
+
+	if (!ctx->ice_base) {
+		ice_base = (vaddr_t)phys_to_virt(HWKM_ICE_BASE,
+						 MEM_AREA_IO_SEC,
+						 HWKM_ICE_SIZE);
+		if (!ice_base)
+			return HWKM_ERR_GENERIC;
+		ctx->ice_base = ice_base;
+	}
+
+	/*
+	 * ICE clocks and power are handled by Linux. Before requesting a ICE
+	 * transaction from the TEE, Linux enables the clocks and power domain
+	 * and disables them once the TEE call completes and no futher storage
+	 * operations are in flight.
+	 * Hence, we must re-configure the ICE hardware before submitting any
+	 * new transactions since the old state might be lost to a power
+	 * collapse.
+	 */
+	rc = hwkm_ice_configure(ctx->ice_base);
+	if (rc)
+		return rc;
+
+	return run_fifo_transaction(ctx->ice_base +
+				    HWKM_ICE_BANK0_REGS_OFFSET,
+				    cmd, cmd_words, rsp, rsp_words);
+}
+
 static int run_transaction(const struct hwkm_transaction *t,
 			   const uint32_t *cmd, size_t cmd_words,
 			   uint32_t *rsp, size_t rsp_words)
@@ -487,6 +529,8 @@ static int run_transaction(const struct hwkm_transaction *t,
 	switch (t->hdl->dest) {
 	case HWKM_KEY_DEST_KM_MASTER:
 		return master_run_transaction(cmd, cmd_words, rsp, rsp_words);
+	case HWKM_KEY_DEST_ICE_SLAVE:
+		return ice_run_transaction(cmd, cmd_words, rsp, rsp_words);
 	default:
 		return HWKM_ERR_INVALID_DEST;
 	}
@@ -773,6 +817,7 @@ int hwkm_handle_init(struct hwkm_handle *hdl, enum hwkm_key_destination dest)
 {
 	switch (dest) {
 	case HWKM_KEY_DEST_KM_MASTER:
+	case HWKM_KEY_DEST_ICE_SLAVE:
 		break;
 	default:
 		return HWKM_ERR_INVALID_DEST;
