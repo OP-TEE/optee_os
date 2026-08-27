@@ -9,6 +9,30 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <tee_api_types.h>
+#include <types_ext.h>
+
+/* 1 second, in microseconds */
+#define TMEL_COM_DEFAULT_TIMEOUT 1000000
+
+#define TME_STATUS_SUCCESS		0
+#define TME_STATUS_INVALID_INPUT	2
+#define TME_STATUS_UNKNOWN		0xFFFFFFFF
+
+/*
+ * struct tme_sequencer_status - Error status TME-Lite appends to a reply
+ * @tme: TME-Lite error status
+ * @seq: sequencer error status
+ * @kp0: key policy error status, first word
+ * @kp1: key policy error status, second word
+ * @rsp: sequencer response status
+ */
+struct tme_sequencer_status {
+	uint32_t tme;
+	uint32_t seq;
+	uint32_t kp0;
+	uint32_t kp1;
+	uint32_t rsp;
+};
 
 /*
  * struct tmel_com_data - Data that goes with a request
@@ -17,7 +41,9 @@
  * @out:     buffer the shared buffer's content is copied to after a good reply
  * @out_len: size of @out in bytes; 0 if there is none
  *
- * Both sizes are limited to the shared buffer.
+ * TME-Lite reads and writes this data at tmel_com_client_data_pa(), so the
+ * request has to carry that address. Both sizes are limited to the shared
+ * buffer.
  */
 struct tmel_com_data {
 	const void *in;
@@ -25,6 +51,11 @@ struct tmel_com_data {
 	void *out;
 	size_t out_len;
 };
+
+/*
+ * tmel_com_client_data_pa() - Address TME-Lite sees the shared buffer at
+ */
+paddr_t tmel_com_client_data_pa(void);
 
 /*
  * tmel_com_client_send_message() - Send one request and wait for the reply
@@ -49,5 +80,11 @@ struct tmel_com_data {
 TEE_Result tmel_com_client_send_message(uint32_t tme_msg_uid, uint32_t timeout,
 					void *payload, size_t payload_len,
 					const struct tmel_com_data *data);
+
+/*
+ * tme_status_to_tee_result() - Map a TME-Lite status word to a TEE_Result
+ * @tme_status: status from a reply
+ */
+TEE_Result tme_status_to_tee_result(uint32_t tme_status);
 
 #endif /* __TMEL_COM_CLIENT_H */
