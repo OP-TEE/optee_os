@@ -3,8 +3,9 @@
  * Copyright (c) 2026, Qualcomm Technologies, Inc.
  */
 
-#include <hwkm.h>
-#include <hwkm_errno.h>
+#include <drivers/hwkm.h>
+#include <drivers/hwkm_errno.h>
+#include <hwkm_priv.h>
 #include <hwkm_regs.h>
 #include <initcall.h>
 #include <io.h>
@@ -49,6 +50,16 @@ static_assert(HW_UNIQUE_KEY_LENGTH <= HWKM_MAX_KEY_SIZE);
 static struct hwkm_drv_ctx hwkm_ctx = {
 	.hwkm_lock = MUTEX_INITIALIZER,
 };
+
+void hwkm_mutex_lock(void)
+{
+	mutex_lock(&hwkm_ctx.hwkm_lock);
+}
+
+void hwkm_mutex_unlock(void)
+{
+	mutex_unlock(&hwkm_ctx.hwkm_lock);
+}
 
 struct hwkm_drv_ctx *hwkm_get_context(void)
 {
@@ -339,12 +350,8 @@ static TEE_Result hwkm_generate_tp_and_swap_keys(void)
 	};
 	TEE_Result res = TEE_ERROR_GENERIC;
 	int rc = HWKM_ERR_GENERIC;
-	struct hwkm_drv_ctx *drv = hwkm_get_context();
 
-	if (!drv)
-		return TEE_ERROR_NOT_SUPPORTED;
-
-	mutex_lock(&drv->hwkm_lock);
+	hwkm_mutex_lock();
 	rc = hwkm_run_transactions(HWKM_KEY_DEST_KM_MASTER, 4,
 				   (struct hwkm_transaction *const[]){
 					&t_keygen, &t_tpkey_kdf,
@@ -394,7 +401,7 @@ out_clear:
 	t_clear.hdl = NULL;
 	hwkm_run_transaction(HWKM_KEY_DEST_KM_MASTER, &t_clear);
 out:
-	mutex_unlock(&drv->hwkm_lock);
+	hwkm_mutex_unlock();
 	return res;
 }
 
