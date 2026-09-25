@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /*
- * Copyright 2022-2023 NXP
+ * Copyright 2022-2023,2026 NXP
  */
 #ifndef __MM_CORE_MMU_ARCH_H
 #define __MM_CORE_MMU_ARCH_H
@@ -167,6 +167,7 @@ struct core_mmu_config {
 struct core_mmu_user_map {
 	unsigned long user_map;
 	uint32_t asid;
+	unsigned long senvcfg;
 };
 
 /* Cache maintenance operation type */
