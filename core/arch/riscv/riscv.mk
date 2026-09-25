@@ -164,8 +164,34 @@ $(eval $(call cfg-depends-all,CFG_TA_ZICFILP,CFG_WITH_USER_TA CFG_RISCV_S_MODE))
 CFG_TA_ZICFISS ?= n
 $(eval $(call cfg-depends-all,CFG_TA_ZICFISS,CFG_WITH_USER_TA CFG_RISCV_S_MODE CFG_RISCV_SBI))
 
-riscv-isa = $(ISA_BASE)$(ISA_D)$(ISA_C)$(ISA_ZBB)_zicsr_zifencei$(ISA_ZICBOM)
+# The CFI extensions are in the ISA string of every build: the core does
+# not use them but ldelf is built with the core flags and needs them for
+# -fcf-protection.
+ifeq ($(CFG_TA_ZICFILP),y)
+ISA_ZICFILP = _zicfilp
+cfi-ta-protection += branch
+endif
+ifeq ($(CFG_TA_ZICFISS),y)
+ISA_ZICFISS = _zicfiss
+cfi-ta-protection += return
+endif
+
+riscv-isa = $(ISA_BASE)$(ISA_D)$(ISA_C)$(ISA_ZBB)_zicsr_zifencei$(ISA_ZICBOM)$(ISA_ZICFILP)$(ISA_ZICFISS)
 riscv-abi = $(ABI_BASE)$(ABI_D)
+
+# -fcf-protection=branch adds the landing pads, =return the shadow stack
+# instructions and =full both, along with the property note ldelf reads.
+# The option needs GCC 15 or later.
+ifneq ($(cfi-ta-protection),)
+ifeq ($(cfi-ta-protection),branch return)
+cfi-ta-cflags := -fcf-protection=full
+else
+cfi-ta-cflags := -fcf-protection=$(cfi-ta-protection)
+endif
+# ldelf runs in user mode next to the TAs and is built with the same
+# protection, see ldelf/ldelf.mk
+ldelf-platform-cflags += $(cfi-ta-cflags)
+endif
 
 CFG_WITH_VFP ?= $(CFG_RISCV_FPU)
 $(eval $(call cfg-depends-all,CFG_WITH_VFP,CFG_RISCV_FPU))
@@ -262,6 +288,7 @@ ta_rv32-platform-cflags += $(rv32-platform-cflags)
 ta_rv32-platform-cflags += $(platform-cflags-optimization)
 ta_rv32-platform-cflags += $(platform-cflags-debug-info)
 ta_rv32-platform-cflags += -fpic
+ta_rv32-platform-cflags += $(cfi-ta-cflags)
 
 ifeq ($(CFG_UNWIND),y)
 ta_rv32-platform-cflags += -fno-omit-frame-pointer
@@ -272,6 +299,7 @@ ta_rv32-platform-aflags += $(platform-aflags-debug-info)
 ta_rv32-platform-aflags += $(rv32-platform-aflags)
 
 ta_rv32-platform-cxxflags += -fpic
+ta_rv32-platform-cxxflags += $(cfi-ta-cflags)
 ta_rv32-platform-cxxflags += $(rv32-platform-cxxflags)
 ta_rv32-platform-cxxflags += $(platform-cflags-optimization)
 ta_rv32-platform-cxxflags += $(platform-cflags-debug-info)
@@ -299,6 +327,7 @@ ta_rv64-platform-cflags += $(rv64-platform-cflags)
 ta_rv64-platform-cflags += $(platform-cflags-optimization)
 ta_rv64-platform-cflags += $(platform-cflags-debug-info)
 ta_rv64-platform-cflags += -fpic
+ta_rv64-platform-cflags += $(cfi-ta-cflags)
 ta_rv64-platform-cflags += $(rv64-platform-cflags-generic)
 ifeq ($(CFG_UNWIND),y)
 ta_rv64-platform-cflags += -fno-omit-frame-pointer
@@ -313,6 +342,7 @@ ta_rv64-platform-aflags += $(platform-aflags-debug-info)
 ta_rv64-platform-aflags += $(rv64-platform-aflags)
 
 ta_rv64-platform-cxxflags += -fpic
+ta_rv64-platform-cxxflags += $(cfi-ta-cflags)
 ta_rv64-platform-cxxflags += $(platform-cflags-optimization)
 ta_rv64-platform-cxxflags += $(platform-cflags-debug-info)
 
