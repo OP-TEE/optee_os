@@ -158,6 +158,12 @@ CFG_RISCV_ISA_SVINVAL ?= n
 CFG_TA_ZICFILP ?= n
 $(eval $(call cfg-depends-all,CFG_TA_ZICFILP,CFG_WITH_USER_TA CFG_RISCV_S_MODE))
 
+# Zicfiss backward-edge CFI for TAs and ldelf: each user stack gets a
+# shadow stack and the ssp CSR follows the user context. The M-mode
+# firmware must set menvcfg.SSE, requested through SBI FWFT (SBI v3.0).
+CFG_TA_ZICFISS ?= n
+$(eval $(call cfg-depends-all,CFG_TA_ZICFISS,CFG_WITH_USER_TA CFG_RISCV_S_MODE CFG_RISCV_SBI))
+
 riscv-isa = $(ISA_BASE)$(ISA_D)$(ISA_C)$(ISA_ZBB)_zicsr_zifencei$(ISA_ZICBOM)
 riscv-abi = $(ABI_BASE)$(ABI_D)
 
