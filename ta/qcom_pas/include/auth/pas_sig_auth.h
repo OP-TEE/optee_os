@@ -30,10 +30,13 @@ TEE_Result pas_sig_auth_verify_image(const struct pas_hash_segment_info *hs,
 
 /*
  * Refuse @hs with TEE_ERROR_SECURITY if its OEM metadata version is below
- * the device's PIL anti-rollback floor.
+ * the device's PIL anti-rollback floor. The floor only applies with secure
+ * boot, so no image is refused for its version when @secboot_state is
+ * PAS_SECBOOT_OFF or anti-rollback is not enabled.
  */
 TEE_Result pas_sig_auth_check_rollback(const struct pas_hash_segment_info *hs,
-				       uint32_t pas_id);
+				       uint32_t pas_id,
+				       enum pas_secboot_state secboot_state);
 
 /*
  * Advance the device's PIL anti-rollback floor to @hs's OEM metadata
