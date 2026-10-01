@@ -48,11 +48,11 @@ TEE_Result pas_auth_prepare_and_authenticate(struct qcom_pas_session *s,
 		goto out;
 	}
 
-	if (secboot_state != PAS_SECBOOT_OFF) {
-		res = pas_meta_check(&slot->mbn, pas_id, &meta);
-		if (res)
-			goto out;
+	res = pas_meta_check(&slot->mbn, pas_id, secboot_state, &meta);
+	if (res)
+		goto out;
 
+	if (secboot_state != PAS_SECBOOT_OFF) {
 		res = pas_fuse_get_root_anchor(anchor);
 		if (res)
 			goto out;
@@ -61,18 +61,18 @@ TEE_Result pas_auth_prepare_and_authenticate(struct qcom_pas_session *s,
 						anchor);
 		if (res)
 			goto out;
-
-		res = pas_meta_verify_elf_headers_hash(slot->meta_data,
-						       slot->meta_data_size,
-						       slot->mbn.hash_table,
-						       segment_hash_len);
-		if (res)
-			goto out;
-
-		res = pas_sig_auth_check_rollback(&slot->mbn, pas_id);
-		if (res)
-			goto out;
 	}
+
+	res = pas_meta_verify_elf_headers_hash(slot->meta_data,
+					       slot->meta_data_size,
+					       slot->mbn.hash_table,
+					       segment_hash_len);
+	if (res)
+		goto out;
+
+	res = pas_sig_auth_check_rollback(&slot->mbn, pas_id, secboot_state);
+	if (res)
+		goto out;
 
 	slot->secboot_state = secboot_state;
 	slot->ready = true;

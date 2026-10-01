@@ -485,7 +485,9 @@ static TEE_Result check_hw_independence(const struct pas_oem_metadata *meta)
 }
 
 TEE_Result pas_meta_check(const struct pas_hash_segment_info *hs,
-			  uint32_t pas_id, struct pas_oem_metadata *meta)
+			  uint32_t pas_id,
+			  enum pas_secboot_state secboot_state,
+			  struct pas_oem_metadata *meta)
 {
 	TEE_Result res = TEE_ERROR_GENERIC;
 
@@ -515,6 +517,10 @@ TEE_Result pas_meta_check(const struct pas_hash_segment_info *hs,
 	res = check_hw_independence(meta);
 	if (res)
 		return res;
+
+	/* A non-secure device does not refuse an image over these checks. */
+	if (secboot_state == PAS_SECBOOT_OFF)
+		return TEE_SUCCESS;
 
 	res = check_metadata_version(meta);
 	if (res)

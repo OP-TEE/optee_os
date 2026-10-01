@@ -69,9 +69,12 @@ pas_meta_get_signed_region_copy(const struct pas_hash_segment_info *hs,
 
 /*
  * Check the image metadata in @hs for loading it as @pas_id, and return its
- * OEM metadata in @meta.
+ * OEM metadata in @meta. The version, SW_ID and device bindings of the OEM
+ * metadata are not checked when @secboot_state is PAS_SECBOOT_OFF.
  */
 TEE_Result pas_meta_check(const struct pas_hash_segment_info *hs,
-			  uint32_t pas_id, struct pas_oem_metadata *meta);
+			  uint32_t pas_id,
+			  enum pas_secboot_state secboot_state,
+			  struct pas_oem_metadata *meta);
 
 #endif /* __AUTH_PAS_META_H */

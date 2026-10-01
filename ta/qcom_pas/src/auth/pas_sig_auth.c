@@ -130,11 +130,15 @@ static TEE_Result get_arb_rollback_state(const struct pas_hash_segment_info *hs,
 }
 
 TEE_Result pas_sig_auth_check_rollback(const struct pas_hash_segment_info *hs,
-				       uint32_t pas_id)
+				       uint32_t pas_id,
+				       enum pas_secboot_state secboot_state)
 {
 	struct pas_oem_metadata meta = { };
 	TEE_Result res = TEE_ERROR_GENERIC;
 	uint32_t dev_ver = 0;
+
+	if (secboot_state == PAS_SECBOOT_OFF)
+		return TEE_SUCCESS;
 
 	res = get_arb_rollback_state(hs, pas_id, &meta, &dev_ver);
 	if (res)
