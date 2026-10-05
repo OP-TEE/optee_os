@@ -1188,14 +1188,6 @@ enum pkcs11_rc entry_copy_object(struct pkcs11_client *client, uint32_t ptypes,
 		goto out;
 	}
 
-	/* Only session objects can be modified during a read-only session */
-	if (object_is_token(obj->attributes) &&
-	    !pkcs11_session_is_read_write(session)) {
-		DMSG("Can't modify persistent object in a RO session");
-		rc = PKCS11_CKR_SESSION_READ_ONLY;
-		goto out;
-	}
-
 	/*
 	 * Only public objects can be modified unless normal user is logged in
 	 */
@@ -1271,6 +1263,11 @@ enum pkcs11_rc entry_copy_object(struct pkcs11_client *client, uint32_t ptypes,
 	 * given by the callee
 	 */
 	rc = modify_attributes_list(&head_new, head);
+	if (rc)
+		goto out;
+
+	/* Created object attribute must match th token and session state */
+	rc = check_created_attrs_against_token(session, head_new);
 	if (rc)
 		goto out;
 
