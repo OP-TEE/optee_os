@@ -407,7 +407,7 @@ struct guest_partition *virt_next_guest(struct guest_partition *prtn)
 		ret = LIST_FIRST(&prtn_list);
 
 	while (ret && ret->shutting_down)
-		ret = LIST_NEXT(prtn, link);
+		ret = LIST_NEXT(ret, link);
 	if (ret)
 		get_prtn(ret);
 	cpu_spin_unlock_xrestore(&prtn_list_lock, exceptions);
