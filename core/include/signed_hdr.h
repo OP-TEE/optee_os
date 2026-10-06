@@ -11,7 +11,7 @@
 #include <util.h>
 
 enum shdr_img_type {
-	SHDR_TA = 0,
+	SHDR_TA = 0,		/* Legacy TA signature, not supported */
 	SHDR_BOOTSTRAP_TA = 1,
 	SHDR_ENCRYPTED_TA = 2,
 	SHDR_SUBKEY = 3,

@@ -367,7 +367,7 @@ static TEE_Result ree_fs_ta_open(const TEE_UUID *uuid,
 		}
 	}
 
-	if (shdr->img_type != SHDR_TA && shdr->img_type != SHDR_BOOTSTRAP_TA &&
+	if (shdr->img_type != SHDR_BOOTSTRAP_TA &&
 	    shdr->img_type != SHDR_ENCRYPTED_TA) {
 		res = TEE_ERROR_SECURITY;
 		goto error_free_payload;
@@ -422,12 +422,6 @@ static TEE_Result ree_fs_ta_open(const TEE_UUID *uuid,
 
 		memcpy(bs_hdr, (uint8_t *)ta + offs, sizeof(*bs_hdr));
 
-		/*
-		 * There's a check later that the UUID embedded inside the
-		 * ELF is matching, but since we now have easy access to
-		 * the expected uuid of the TA we check it a bit earlier
-		 * here.
-		 */
 		tee_uuid_from_octets(&bs_uuid, bs_hdr->uuid);
 		if (memcmp(&bs_uuid, uuid, sizeof(TEE_UUID))) {
 			res = TEE_ERROR_SECURITY;
