@@ -2,6 +2,7 @@
 /*
  * Copyright (c) 2020-2025, Linaro Limited.
  * Copyright (c) 2019-2026, Arm Limited. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #include <assert.h>
@@ -115,6 +116,14 @@ static SLIST_HEAD(mem_frag_state_head, mem_frag_state) frag_state_head =
 static uint16_t spmc_id __nex_bss;
 static uint8_t __rx_buf[SMALL_PAGE_SIZE] __aligned(SMALL_PAGE_SIZE) __nex_bss;
 static uint8_t __tx_buf[SMALL_PAGE_SIZE] __aligned(SMALL_PAGE_SIZE) __nex_bss;
+/*
+ * The RX/TX buffers are mapped with FFA_RXTX_MAP() once for the entire
+ * OP-TEE endpoint, so with CFG_NS_VIRTUALIZATION enabled they are shared
+ * by all guests. struct ffa_rxtx::spinlock must be held for a complete
+ * FF-A transaction, that is, from the first update of struct ffa_rxtx::tx
+ * until the matching FFA_RX_RELEASE(), or two guests may overwrite each
+ * other's descriptors.
+ */
 static struct ffa_rxtx my_rxtx __nex_data = {
 	.rx = __rx_buf,
 	.tx = __tx_buf,
@@ -2987,13 +2996,17 @@ void thread_spmc_relinquish(uint64_t cookie)
 	struct thread_smc_args args = {
 		.a0 = FFA_MEM_RELINQUISH,
 	};
+	uint32_t exceptions = 0;
 
+	exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
 	memset(relinquish_desc, 0, sizeof(*relinquish_desc));
 	relinquish_desc->handle = cookie;
 	relinquish_desc->flags = 0;
 	relinquish_desc->endpoint_count = 1;
 	relinquish_desc->endpoint_id_array[0] = optee_core_lsp.sp_id;
 	thread_smccc(&args);
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
+
 	if (!is_ffa_success(args.a0))
 		EMSG("Failed to relinquish cookie %#"PRIx64, cookie);
 }
@@ -3078,6 +3091,7 @@ struct mobj_ffa *thread_spmc_populate_mobj_from_rx(uint64_t cookie,
 	unsigned int offs = 0;
 	uint32_t frag_len = 0;
 	uint32_t tot_len = 0;
+	uint32_t exceptions = 0;
 	void *buf = NULL;
 
 	if (use_case == MOBJ_USE_CASE_NS_SHM)
@@ -3090,6 +3104,14 @@ struct mobj_ffa *thread_spmc_populate_mobj_from_rx(uint64_t cookie,
 	retrieve_desc.mem_reg_attr = FFA_NORMAL_MEM_REG_ATTR;
 
 	/*
+	 * Keep my_rxtx.spinlock for the entire transaction, see the comment
+	 * at the definition of my_rxtx. spmc_retrieve_req() updates
+	 * my_rxtx.tx and parses my_rxtx.rx, and set_pages() keeps parsing
+	 * my_rxtx.rx while fetching the remaining fragments.
+	 */
+	exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
+
+	/*
 	 * OP-TEE is only supporting a single mem_region while the
 	 * specification allows for more than one.
 	 */
@@ -3097,7 +3119,7 @@ struct mobj_ffa *thread_spmc_populate_mobj_from_rx(uint64_t cookie,
 	if (!buf) {
 		EMSG("Failed to retrieve cookie from rx buffer %#"PRIx64,
 		     cookie);
-		return NULL;
+		goto out_unlock;
 	}
 
 	/*
@@ -3137,6 +3159,8 @@ struct mobj_ffa *thread_spmc_populate_mobj_from_rx(uint64_t cookie,
 out:
 	/* Release RX buffer after the mem retrieve request. */
 	ffa_simple_call(FFA_RX_RELEASE, 0, 0, 0, 0);
+out_unlock:
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
 
 	return ret;
 }
