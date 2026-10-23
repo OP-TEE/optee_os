@@ -18,6 +18,8 @@
 
 register_phys_mem_pgdir(MEM_AREA_IO_SEC, TCSR_SOC_HW_VERSION_ADDR,
 			CORE_MMU_PGDIR_SIZE);
+register_phys_mem_pgdir(MEM_AREA_IO_SEC, SECURITY_CONTROL_BASE,
+			CORE_MMU_PGDIR_SIZE);
 
 TEE_Result qcom_secboot_is_enabled(bool *enabled)
 {
