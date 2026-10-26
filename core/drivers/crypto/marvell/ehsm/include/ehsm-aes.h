@@ -11,11 +11,6 @@
 #include <ehsm.h>
 #include <ehsm-security.h>
 
-struct ehsm_result {
-	enum sec_return  sec_ret;
-	enum ehsm_status hw_status;
-};
-
 enum ehsm_aes_mode {
 	EHSM_AES_MODE_ECB       = 0,
 	EHSM_AES_MODE_CBC       = 1,

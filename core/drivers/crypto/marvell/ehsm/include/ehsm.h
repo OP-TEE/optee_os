@@ -11,6 +11,8 @@
 #include <stdlib.h>
 #include <util.h>
 
+#include <ehsm-security.h>
+
 #ifdef CFG_MARVELL_EHSM_CN20K
 /* Number of mailboxes available in eHSM */
 #define EHSM_NUM_MAILBOXES		3
@@ -755,4 +757,31 @@ static inline int ehsm_is_initialized(const struct ehsm_handle *handle)
  */
 enum ehsm_status ehsm_command(struct ehsm_handle *handle,
 			      struct ehsm_command *cmd);
+
+struct ehsm_result {
+	enum sec_return  sec_ret;
+	enum ehsm_status hw_status;
+};
+
+static inline struct ehsm_result ehsm_hw_result(enum ehsm_status estat)
+{
+	struct ehsm_result res = {
+		.sec_ret = SEC_HW_FAILURE,
+		.hw_status = estat,
+	};
+
+	if (estat == STATUS_SUCCESS)
+		res.sec_ret = SEC_NO_ERROR;
+
+	return res;
+}
+
+static inline struct ehsm_result ehsm_err_result(enum sec_return sec_ret)
+{
+	return (struct ehsm_result){
+		.sec_ret   = sec_ret,
+		/* Hardware was not invoked */
+		.hw_status = STATUS_LAST_ONE,
+	};
+}
 #endif /* __EHSM_H__ */
