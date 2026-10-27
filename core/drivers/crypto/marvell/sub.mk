@@ -4,7 +4,7 @@ srcs-$(CFG_CRYPTO_DRV_CIPHER) += cipher.c
 ifeq ($(CFG_MARVELL_EHSM_CRYPTO),y)
 srcs-y += mrvl_ehsm_cryp.c
 
-srcs-y += ehsm/ehsm.c ehsm/ehsm-aes.c
+srcs-y += ehsm/ehsm.c ehsm/ehsm-aes.c ehsm/ehsm-hmac.c
 incdirs-y += ehsm/include
 endif
 

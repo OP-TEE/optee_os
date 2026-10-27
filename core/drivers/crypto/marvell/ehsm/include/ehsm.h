@@ -758,6 +758,13 @@ static inline int ehsm_is_initialized(const struct ehsm_handle *handle)
 enum ehsm_status ehsm_command(struct ehsm_handle *handle,
 			      struct ehsm_command *cmd);
 
+enum ehsm_hash_alg {
+	EHSM_HASH_SHA224 = 1,
+	EHSM_HASH_SHA256 = 2,
+	EHSM_HASH_SHA384 = 3,
+	EHSM_HASH_SHA512 = 4,
+};
+
 struct ehsm_result {
 	enum sec_return  sec_ret;
 	enum ehsm_status hw_status;
