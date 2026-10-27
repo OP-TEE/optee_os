@@ -138,6 +138,16 @@ enum ehsm_regs {
 						EHSM_SCHEME_ID(V))
 	EHSM_BOOTROM_STATUS                 = 0x118,
 	EHSM_ROOT_TRUST_STATUS              = 0x11c,
+#define EHSM_RT_FIPS_MODE                       1
+#define EHSM_RT_DISABLE_BCM_CRYPTO              9
+#ifdef CFG_MARVELL_EHSM_CN20K
+#define EHSM_RT_SHADOW_VALID_BIT                6
+#define EHSM_RT_DISABLE_MASK                    BIT(EHSM_RT_FIPS_MODE)
+#else
+#define EHSM_RT_SHADOW_VALID_BIT                EHSM_SHADOW_REGS_VALID_BIT
+#define EHSM_RT_DISABLE_MASK \
+	(BIT(EHSM_RT_FIPS_MODE) | BIT(EHSM_RT_DISABLE_BCM_CRYPTO))
+#endif
 #define EHSM_KEY_REV_CONTROL_SHIFT              16
 #define EHSM_KEY_REV_CONTROL_MASK               0x00070000
 #define EHSM_KEY_REV_CONTROL(X) (SHIFT_U32(X, EHSM_KEY_REV_CONTROL_SHIFT) & \
