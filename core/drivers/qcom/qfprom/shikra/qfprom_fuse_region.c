@@ -6,6 +6,7 @@
 #include <qfprom_target.h>
 
 #include "qfprom_priv.h"
+#include "qfprom_rpm.h"
 
 #define QFPROM_REGION_ENTRY(name, sz, fec, readable, idx) \
 	{ \
@@ -29,6 +30,27 @@
 
 #define QFPROM_PRIVATE_REGION(name, sz, idx) \
 	QFPROM_REGION_ENTRY(name, sz, QFPROM_FEC_NONE, false, idx)
+
+/* Shikra's legacy RPM QFPROM rail is ldoa13. */
+#define QFPROM_RPM_LDOA_ID		13
+#define QFPROM_RPM_VOLTAGE_UV		1800000
+#define QFPROM_RPM_CURRENT_MA		100
+/* Shikra's QFPROM rail configuration specifies 25 uV of headroom. */
+#define QFPROM_RPM_HEADROOM_UV		25
+
+static TEE_Result qfprom_platform_init(void)
+{
+	return qfprom_rpm_vote_ldo(QFPROM_RPM_LDOA_ID, QFPROM_RPM_VOLTAGE_UV,
+				   QFPROM_RPM_CURRENT_MA,
+				   QFPROM_RPM_HEADROOM_UV, true);
+}
+
+static TEE_Result qfprom_platform_deinit(void)
+{
+	return qfprom_rpm_vote_ldo(QFPROM_RPM_LDOA_ID, QFPROM_RPM_VOLTAGE_UV,
+				   QFPROM_RPM_CURRENT_MA,
+				   QFPROM_RPM_HEADROOM_UV, false);
+}
 
 const struct qfprom_region_info region_data[] = {
 	QFPROM_STD_REGION(LCM, 1, 1),
@@ -73,6 +95,8 @@ const size_t region_count = ARRAY_SIZE(region_data);
 
 const struct qfprom_platform_config plat_config = {
 	.name = "Shikra",
+	.init = qfprom_platform_init,
+	.deinit = qfprom_platform_deinit,
 	.qfprom_raw_base = QFPROM_RAW_BASE,
 	.qfprom_corr_base = QFPROM_CORR_BASE,
 	.qfprom_size = QFPROM_SIZE,
