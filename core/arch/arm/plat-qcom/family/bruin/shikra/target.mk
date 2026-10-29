@@ -36,6 +36,14 @@ CFG_QCOM_MRC_ACTIVATION_BITMASK ?= 0
 CFG_QCOM_MRC_REVOCATION_BITMASK ?= 0
 endif
 
+ifeq ($(CFG_QCOM_QFPROM),y)
+$(call force,CFG_QCOM_QFPROM_RPM_CLIENT,y)
+endif
+
+ifeq ($(CFG_QCOM_QFPROM_RPM_CLIENT),y)
+$(call force,CFG_QCOM_RPM_CLIENT,y)
+endif
+
 $(call force,CFG_QCOM_CSRNG,y)
 CFG_WITH_SOFTWARE_PRNG ?= n
 

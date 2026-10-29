@@ -15,6 +15,22 @@
 	((uint32_t)(a) | ((uint32_t)(b) << 8) | \
 	 ((uint32_t)(c) << 16) | ((uint32_t)(d) << 24))
 
+/*
+ * Regulator request KVP keys:
+ * swen: software enable; lsmd: LDO software mode; pcen: pin control enable;
+ * pcmd: pin control mode; uv: voltage in uV; ma: current in mA;
+ * hr: voltage headroom in uV; bypa: bypass allowed; corn: corner-level request.
+ */
+#define QCOM_RPM_KEY_SWEN	QCOM_RPM_FOURCC('s', 'w', 'e', 'n')
+#define QCOM_RPM_KEY_LSMD	QCOM_RPM_FOURCC('l', 's', 'm', 'd')
+#define QCOM_RPM_KEY_PCEN	QCOM_RPM_FOURCC('p', 'c', 'e', 'n')
+#define QCOM_RPM_KEY_PCMD	QCOM_RPM_FOURCC('p', 'c', 'm', 'd')
+#define QCOM_RPM_KEY_UV		QCOM_RPM_FOURCC('u', 'v', '\0', '\0')
+#define QCOM_RPM_KEY_MA		QCOM_RPM_FOURCC('m', 'a', '\0', '\0')
+#define QCOM_RPM_KEY_HR		QCOM_RPM_FOURCC('h', 'r', '\0', '\0')
+#define QCOM_RPM_KEY_BYPA	QCOM_RPM_FOURCC('b', 'y', 'p', 'a')
+#define QCOM_RPM_KEY_CORN	QCOM_RPM_FOURCC('c', 'o', 'r', 'n')
+
 enum qcom_rpm_set {
 	QCOM_RPM_ACTIVE_SET = 0,
 	QCOM_RPM_SLEEP_SET = 1,
