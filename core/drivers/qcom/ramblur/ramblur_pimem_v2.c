@@ -5,7 +5,6 @@
 
 #include <arm.h>
 #include <config.h>
-#include <initcall.h>
 #include <io.h>
 #include <kernel/cache_helpers.h>
 #include <kernel/panic.h>
@@ -14,8 +13,7 @@
 #include <platform_config.h>
 #include <string.h>
 #include <util.h>
-
-#define RAMBLUR_PIMEM_REG_SIZE		0x1000
+#include "ramblur_pimem.h"
 
 #define RAMBLUR_VERSION			0x00
 #define RAMBLUR_VERSION_MAJOR(v)	((v) >> 24)
@@ -41,13 +39,6 @@
 #define RAMBLUR_WIN_GRANULE		SIZE_1M
 #define RAMBLUR_INIT_BLOCK		SMALL_PAGE_SIZE
 #define RAMBLUR_POLL_TIMEOUT_US		1000
-
-/* TA RAM, the TZDRAM above the TEE core, is the TA window */
-#define TA_WIN_BASE			(TZDRAM_BASE + TEE_RAM_VA_SIZE)
-#define TA_WIN_SIZE			(TZDRAM_SIZE - TEE_RAM_VA_SIZE)
-
-register_phys_mem_pgdir(MEM_AREA_IO_SEC, RAMBLUR_PIMEM_REG_BASE,
-			RAMBLUR_PIMEM_REG_SIZE);
 
 static vaddr_t ramblur_va;
 
@@ -138,7 +129,7 @@ static void check_window_unused(paddr_t pa, size_t size)
  * long as the free TEE RAM below it covers the boot allocations, which
  * check_window_unused() enforces.
  */
-static TEE_Result qti_ramblur_pimem_init(void)
+TEE_Result ramblur_pimem_v2_init(vaddr_t regs, paddr_t base, size_t size)
 {
 	const int window = CFG_QCOM_RAMBLUR_TA_WINDOW_ID;
 	paddr_t start = RAMBLUR_PIMEM_BASE;
@@ -148,15 +139,12 @@ static TEE_Result qti_ramblur_pimem_init(void)
 
 	COMPILE_TIME_ASSERT(CFG_QCOM_RAMBLUR_TA_WINDOW_ID > 0);
 	COMPILE_TIME_ASSERT(CFG_QCOM_RAMBLUR_TA_WINDOW_ID < RAMBLUR_WINDOWS);
-	COMPILE_TIME_ASSERT(IS_ALIGNED(TA_WIN_BASE, RAMBLUR_WIN_GRANULE));
-	COMPILE_TIME_ASSERT(IS_ALIGNED(TA_WIN_SIZE, RAMBLUR_WIN_GRANULE));
-	COMPILE_TIME_ASSERT(!(TA_WIN_SIZE & ~RAMBLUR_WIN_SIZE_MASK));
+	if (!IS_ALIGNED(base, RAMBLUR_WIN_GRANULE) ||
+	    !IS_ALIGNED(size, RAMBLUR_WIN_GRANULE) ||
+	    (size & ~RAMBLUR_WIN_SIZE_MASK))
+		panic("Unusable pIMEM TA window");
 
-	ramblur_va = (vaddr_t)phys_to_virt(RAMBLUR_PIMEM_REG_BASE,
-					   MEM_AREA_IO_SEC,
-					   RAMBLUR_PIMEM_REG_SIZE);
-	if (!ramblur_va)
-		panic("Can't map Ramblur pIMEM");
+	ramblur_va = regs;
 
 	version = io_read32(ramblur_va + RAMBLUR_VERSION);
 	if (RAMBLUR_VERSION_MAJOR(version) != 2)
@@ -165,9 +153,9 @@ static TEE_Result qti_ramblur_pimem_init(void)
 	for (n = 0; n < window; n++)
 		start += win_size(n);
 
-	if (start != TA_WIN_BASE) {
+	if (start != base) {
 		EMSG("pIMEM TA window at %#"PRIxPA", TA RAM at %#"PRIxPA,
-		     start, (paddr_t)TA_WIN_BASE);
+		     start, base);
 		panic();
 	}
 
@@ -175,7 +163,7 @@ static TEE_Result qti_ramblur_pimem_init(void)
 		if (win_size(n))
 			panic("pIMEM window above the TA window in use");
 
-	check_window_unused(TA_WIN_BASE, TA_WIN_SIZE);
+	check_window_unused(base, size);
 
 	/*
 	 * ESR latches the first error and ignores later ones until it is
@@ -191,7 +179,7 @@ static TEE_Result qti_ramblur_pimem_init(void)
 		wait_reg(RAMBLUR_ESR, UINT32_MAX, 0);
 	}
 
-	init_window(window, TA_WIN_BASE, TA_WIN_SIZE);
+	init_window(window, base, size);
 	if (io_read32(ramblur_va + RAMBLUR_ESR))
 		panic("pIMEM TA window init failed");
 
@@ -199,4 +187,3 @@ static TEE_Result qti_ramblur_pimem_init(void)
 
 	return TEE_SUCCESS;
 }
-driver_init(qti_ramblur_pimem_init);
