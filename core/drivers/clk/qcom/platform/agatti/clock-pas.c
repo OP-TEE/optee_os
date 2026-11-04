@@ -4,6 +4,7 @@
  */
 
 #include <drivers/clk_qcom.h>
+#include <drivers/qcom/clk/clk_pas.h>
 #include <io.h>
 #include <kernel/delay.h>
 #include <mm/core_memprot.h>
@@ -18,7 +19,6 @@
 register_phys_mem(MEM_AREA_IO_NSEC, TCSR_BASE, TCSR_SIZE);
 
 #define GDSC_TIMEOUT_US		10000
-#define HALT_ACK_TIMEOUT_US	1000000
 #define NTS_ACK_TIMEOUT_US	1000
 /*
  * Settle times in the subsystem restart sequence: audio head switch reset
@@ -204,10 +204,7 @@ static TEE_Result lpass_reset_processor(void)
 			return res;
 	}
 
-	/* A Q6 in a bad state may never acknowledge the halt */
-	io_setbits32(tcsr + TCSR_LPASS_HALTREQ, TCSR_HALT_BIT);
-	if (poll_set(tcsr + TCSR_LPASS_HALTACK, TCSR_HALT_BIT,
-		     HALT_ACK_TIMEOUT_US))
+	if (qcom_q6_halt(tcsr + TCSR_LPASS_HALTREQ, tcsr + TCSR_LPASS_HALTACK))
 		DMSG("LPASS halt not acknowledged");
 
 	io_setbits32(gcc + GCC_LPASS_RESTART, BIT(0));
