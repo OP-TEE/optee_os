@@ -6,6 +6,9 @@
 
 srcs-$(CFG_QCOM_RAMBLUR_PIMEM_V2) += ramblur/ramblur_pimem_v2.c
 srcs-$(CFG_QCOM_RAMBLUR_PIMEM_V3) += ramblur/ramblur_pimem_v3.c
+ifneq ($(filter y,$(CFG_QCOM_RAMBLUR_PIMEM_V2) $(CFG_QCOM_RAMBLUR_PIMEM_V3)),)
+srcs-y += ramblur/ramblur_non_dt.c
+endif
 srcs-$(CFG_QCOM_CSRNG) += rng/qcom-csrng.c
 srcs-$(CFG_QCOM_SEC_WDOG) += wdt/qcom-wdt.c
 
