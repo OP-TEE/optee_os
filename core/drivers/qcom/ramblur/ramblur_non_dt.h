@@ -6,6 +6,7 @@
 #ifndef RAMBLUR_NON_DT_H
 #define RAMBLUR_NON_DT_H
 
+#include <assert.h>
 #include <platform_config.h>
 #include "ramblur_pimem.h"
 
@@ -24,6 +25,9 @@ static inline TEE_Result ramblur_pimem_non_dt_init(vaddr_t regs)
 }
 #elif defined(CFG_QCOM_RAMBLUR_PIMEM_V3)
 #include <drivers/qcom/ramblur/v3/ramblur_pimem_hwio.h>
+
+/* TA RAM is the pIMEM window over the vault */
+static_assert(RAMBLUR_PIMEM_VAULT_TA_SIZE == CFG_TA_RAM_VA_SIZE);
 
 static inline TEE_Result ramblur_pimem_non_dt_init(vaddr_t regs)
 {
