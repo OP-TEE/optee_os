@@ -88,4 +88,27 @@
 #define TLMM_BASE                      UL(0x0f000000)
 #define TLMM_BASE_SIZE                 UL(0x01000000)
 
+#ifdef CFG_QCOM_QFPROM_FUSEPROV
+/*
+ * Window holding the fuse provisioning data. The address and size have not
+ * been confirmed for this target, check them against the producer of the
+ * data before enabling the feature. The window must be secure memory that is
+ * authenticated before this image runs.
+ */
+#define CFG_SEC_ELF_DDR_ADDR		UL(0x87452000)
+#define CFG_SEC_ELF_DDR_SIZE		UL(0x1000)
+#define PROVISION_WINDOW_MEM_AREA	MEM_AREA_RAM_SEC
+/* The window is secure memory, so it must not be part of the non-secure DDR */
+#define PROVISION_WINDOW_SECURE
+
+/* Register reporting the download mode */
+#define TCSR_BOOT_MISC_DETECT		UL(0x1FD9000)
+
+/*
+ * Still to be provided for this target, their values are not known:
+ * - PROVISION_WRITE_PERM_ADDR and PROVISION_WRITE_PERM_MASK, to refuse
+ *   programming once the write permission fuses are set (optional)
+ */
+#endif /* CFG_QCOM_QFPROM_FUSEPROV */
+
 #endif /* TARGET_CONFIG_H */
