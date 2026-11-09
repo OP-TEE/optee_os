@@ -102,3 +102,7 @@ $(call force,CFG_DT_ADDR,0)
 # Qualcomm clocks are acquired by name, not described in DT
 CFG_DRIVERS_CLK_DT ?= n
 endif
+
+# Format of the fuse provisioning data: n for the segmented rev 2 format, y
+# for the flat rev 3 format (see CFG_QCOM_QFPROM_FUSEPROV).
+CFG_QCOM_PROVISION_SEC_ELF_V3 ?= n
