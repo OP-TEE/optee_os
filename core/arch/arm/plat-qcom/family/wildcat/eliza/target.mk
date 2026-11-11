@@ -16,3 +16,15 @@ CFG_TA_RAM_VA_SIZE ?= 0x01c00000
 
 $(call force,CFG_QCOM_CSRNG,y)
 $(call force,CFG_WITH_SOFTWARE_PRNG,n)
+
+CFG_DRIVERS_CLK ?= y
+CFG_DRIVERS_QCOM_CLK ?= y
+
+CFG_QCOM_PAS_PTA ?= y
+
+ifeq ($(CFG_QCOM_PAS_PTA),y)
+$(call force,CFG_QCOM_SMEM,y)
+$(call force,CFG_QCOM_CHIPINFO,y)
+$(call force,CFG_QCOM_PLATFORMINFO,y)
+CFG_IN_TREE_EARLY_TAS += qcom_pas/cff7d191-7ca0-4784-af13-48223b9a4fbe
+endif
