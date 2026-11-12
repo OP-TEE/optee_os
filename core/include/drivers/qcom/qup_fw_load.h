@@ -48,6 +48,7 @@ enum qupv3_ac_id {
 	QUPV3_AC_TZ = 1,
 	QUPV3_AC_HLOS = 3,
 	QUPV3_AC_SOCCP_DCP = 10,
+	QUPV3_AC_HLOS_DCP = 36,
 	QUPV3_AC_MSS_MSA = 15,
 };
 
