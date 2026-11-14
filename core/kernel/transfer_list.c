@@ -45,7 +45,7 @@ static void unmap_list(struct transfer_list_header *tl, size_t sz)
 struct transfer_list_header *transfer_list_map(paddr_t pa)
 {
 	struct transfer_list_header *tl = NULL;
-	size_t sz = SMALL_PAGE_SIZE;
+	size_t sz = sizeof(*tl);
 	size_t old_sz = 0;
 
 	while (true) {
@@ -57,17 +57,30 @@ struct transfer_list_header *transfer_list_map(paddr_t pa)
 		}
 		old_sz = sz;
 
-		if (transfer_list_check_header(tl) == TL_OPS_NONE) {
+		/*
+		 * The checksum covers the whole list, so check it only once
+		 * max_size is mapped. Unmapping uses max_size, so that is
+		 * the size of the mapping kept.
+		 */
+		if (tl->signature != TRANSFER_LIST_SIGNATURE ||
+		    tl->max_size < sizeof(*tl)) {
+			EMSG("No transfer list at PA %#"PRIxPA, pa);
 			unmap_list(tl, sz);
 			return NULL;
 		}
+		if (tl->max_size == sz)
+			break;
 
-		if (tl->max_size <= sz)
-			return tl;
-
-		sz = ROUNDUP(tl->max_size, SMALL_PAGE_SIZE);
+		sz = tl->max_size;
 		unmap_list(tl, old_sz);
 	}
+
+	if (transfer_list_check_header(tl) == TL_OPS_NONE) {
+		unmap_list(tl, sz);
+		return NULL;
+	}
+
+	return tl;
 }
 
 void transfer_list_unmap_sync(struct transfer_list_header *tl)
