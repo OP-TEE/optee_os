@@ -15,18 +15,16 @@ CFG_TA_RAM_VA_SIZE ?= 0x07800000
 CFG_QCOM_PAS_PTA ?= y
 
 ifeq ($(CFG_QCOM_PAS_PTA),y)
-CFG_PAS_MD_SLOTS ?= 8
+CFG_PAS_MD_SLOTS ?= 14
 CFG_RESERVED_VASPACE_SIZE ?= (64 * 1024 * 1024)
 CFG_IN_TREE_EARLY_TAS += qcom_pas/cff7d191-7ca0-4784-af13-48223b9a4fbe
 CFG_QCOM_PAS_AUTH ?= y
 endif
 
 ifeq ($(CFG_QCOM_PAS_AUTH),y)
-CFG_PAS_MD_SLOTS = 8
 $(call force,CFG_QCOM_FUSE_PTA,y)
 endif
 
-CFG_QCOM_CMD_DB ?= y
 CFG_QCOM_RPMH_CLIENT ?= y
 ifeq ($(CFG_QCOM_RPMH_CLIENT),y)
 $(call force,CFG_QCOM_CMD_DB,y)
@@ -40,10 +38,12 @@ CFG_WITH_SOFTWARE_PRNG ?= n
 CFG_DRIVERS_CLK ?= y
 CFG_DRIVERS_QCOM_CLK ?= y
 
-CFG_QCOM_PAS_PTA ?= y
-
-ifeq ($(CFG_QCOM_PAS_PTA),y)
-CFG_PAS_MD_SLOTS ?= 14
-CFG_RESERVED_VASPACE_SIZE ?= (64 * 1024 * 1024)
-CFG_IN_TREE_EARLY_TAS += qcom_pas/cff7d191-7ca0-4784-af13-48223b9a4fbe
+# When enabled, CFG_QCOM_TME_INTF enables the TME interface: the
+# functions that can communicate with TME. The messages are sent to TME
+# through TF-A, so it needs CFG_QCOM_EL3_LSP_COMM. Nothing uses it yet,
+# so it is off by default.
+CFG_QCOM_TME_INTF ?= n
+ifeq ($(CFG_QCOM_TME_INTF),y)
+$(call force,CFG_QCBOR,y)
+$(call force,CFG_QCOM_EL3_LSP_COMM,y)
 endif
