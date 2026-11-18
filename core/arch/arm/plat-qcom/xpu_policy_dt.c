@@ -91,9 +91,9 @@ static bool covers_tzdram(const struct xpu4_instance *inst)
 
 /*
  * Protect each region that the node lists with the read and the write QAD
- * vector of its qcom,xpu-qad. A region that the DT does not describe fully
- * fails the probe, which panics, as it would be left open. One that cannot
- * be programmed is logged and the others are still protected.
+ * vector of its qcom,xpu-qad. A region that the DT does not describe fully,
+ * or that cannot be programmed, fails the probe, which panics, as it would
+ * be left open.
  */
 static TEE_Result protect_regions(const void *fdt, int node,
 				  const struct xpu4_instance *inst,
@@ -127,12 +127,13 @@ static TEE_Result protect_regions(const void *fdt, int node,
 
 		name = fdt_get_name(fdt, region, NULL);
 		res = xpu4_protect_region(inst, base, size, qad[0], qad[1]);
-		if (res)
+		if (res) {
 			EMSG("XPU: %s protection failed: %#" PRIx32, name,
 			     res);
-		else
-			DMSG("XPU: %s %#" PRIxPA "+%#zx protected", name,
-			     base, size);
+			return res;
+		}
+
+		DMSG("XPU: %s %#" PRIxPA "+%#zx protected", name, base, size);
 	}
 
 	return TEE_SUCCESS;
