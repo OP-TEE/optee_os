@@ -25,13 +25,13 @@ TEE_Result qcom_secboot_get_pil_rollback_version(uint32_t *version)
 
 	*version = 0;
 
-	res = qfprom_target_pil_arb_enabled(&enabled);
+	res = qfprom_get_pil_arb_enabled(&enabled);
 	if (res)
 		return res;
 	if (!enabled)
 		return TEE_SUCCESS;
 
-	return qfprom_target_get_pil_arb(version);
+	return qfprom_get_pil_arb_version(version);
 }
 
 TEE_Result qcom_secboot_blow_pil_rollback_version(uint32_t version)
@@ -40,7 +40,7 @@ TEE_Result qcom_secboot_blow_pil_rollback_version(uint32_t version)
 	TEE_Result cleanup_res = TEE_SUCCESS;
 	bool enabled = false;
 
-	res = qfprom_target_pil_arb_enabled(&enabled);
+	res = qfprom_get_pil_arb_enabled(&enabled);
 	if (res)
 		return res;
 	if (!enabled)
@@ -50,7 +50,7 @@ TEE_Result qcom_secboot_blow_pil_rollback_version(uint32_t version)
 	if (res)
 		return res;
 
-	res = qfprom_target_blow_pil_arb(version);
+	res = qfprom_blow_pil_arb_version(version);
 
 	cleanup_res = qfprom_hw_deinit();
 	if (cleanup_res)
