@@ -99,16 +99,16 @@ static inline TEE_Result read_sense_reg(uint32_t offset, uint32_t *out)
  * <platform>/qfprom_pil_arb.c, which owns the fuse layout.
  */
 
-TEE_Result qfprom_target_pil_arb_enabled(bool *enabled);
+TEE_Result qfprom_get_pil_arb_enabled(bool *enabled);
 
 /* Read the rollback version, the number of counter bits set. */
-TEE_Result qfprom_target_get_pil_arb(uint32_t *version);
+TEE_Result qfprom_get_pil_arb_version(uint32_t *version);
 
 /*
  * Raise the rollback version to @version, saturating at the counter
  * capacity. Call between qfprom_hw_init() and qfprom_hw_deinit().
  */
-TEE_Result qfprom_target_blow_pil_arb(uint32_t version);
+TEE_Result qfprom_blow_pil_arb_version(uint32_t version);
 
 static inline uint32_t unary_mask(uint32_t n)
 {
