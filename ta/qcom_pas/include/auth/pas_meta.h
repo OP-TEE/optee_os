@@ -67,4 +67,11 @@ TEE_Result
 pas_meta_get_signed_region_copy(const struct pas_hash_segment_info *hs,
 				uint8_t **out, size_t *out_len);
 
+/*
+ * Check the image metadata in @hs for loading it as @pas_id, and return its
+ * OEM metadata in @meta.
+ */
+TEE_Result pas_meta_check(const struct pas_hash_segment_info *hs,
+			  uint32_t pas_id, struct pas_oem_metadata *meta);
+
 #endif /* __AUTH_PAS_META_H */
