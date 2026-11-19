@@ -427,6 +427,27 @@ static TEE_Result check_hw_binding(const struct pas_oem_metadata *meta)
 	return check_soc_vers_binding(meta);
 }
 
+/*
+ * Version 1.0 metadata may leave out both hardware bindings, which would let
+ * the image load on any chip. Only TZ apps may be signed that way, and PAS
+ * does not load any.
+ */
+static TEE_Result check_hw_independence(const struct pas_oem_metadata *meta)
+{
+	const uint32_t hw_bindings =
+		BIT32(PAS_META_FLAG_IN_USE_SOC_HW_VERSION) |
+		BIT32(PAS_META_FLAG_IN_USE_JTAG_ID);
+
+	if (meta->major != SECBOOT_METADATA_MAJOR_V1 ||
+	    meta->minor != SECBOOT_METADATA_MINOR ||
+	    (meta->flags & hw_bindings))
+		return TEE_SUCCESS;
+
+	EMSG("PAS auth: hardware independent metadata, flags=%#"PRIx32,
+	     meta->flags);
+	return TEE_ERROR_SECURITY;
+}
+
 TEE_Result pas_meta_check(const struct pas_hash_segment_info *hs,
 			  uint32_t pas_id, struct pas_oem_metadata *meta)
 {
@@ -454,6 +475,10 @@ TEE_Result pas_meta_check(const struct pas_hash_segment_info *hs,
 		EMSG("PAS auth: bad or missing OEM metadata");
 		return res;
 	}
+
+	res = check_hw_independence(meta);
+	if (res)
+		return res;
 
 	res = check_metadata_version(meta);
 	if (res)
