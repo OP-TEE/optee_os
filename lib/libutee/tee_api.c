@@ -2,6 +2,7 @@
 /*
  * Copyright (c) 2014, STMicroelectronics International N.V.
  */
+#include <config.h>
 #include <stdlib.h>
 #include <string.h>
 #include <string_ext.h>
@@ -609,16 +610,41 @@ const void *TEE_GetInstanceData(void)
 
 void TEE_MemMove(void *dest, const void *src, size_t size)
 {
+	if (IS_ENABLED(CFG_TEE_TA_MALLOC_DEBUG)) {
+		__utee_check_outbuf_size_annotation(dest, size);
+		__utee_check_inbuf_annotation(src, size);
+	} else if (IS_ENABLED(CFG_TA_STRICT_ANNOTATION_CHECKS) &&
+		   check_mem_access_rights_params(TEE_MEMORY_ACCESS_WRITE |
+						  TEE_MEMORY_ACCESS_ANY_OWNER,
+						  dest, size)) {
+		TEE_Panic(0);
+	}
 	memmove(dest, src, size);
 }
 
 void __GP11_TEE_MemMove(void *dest, const void *src, uint32_t size)
 {
-	TEE_MemMove(dest, src, size);
+	/* GP 1.1 requires read and write access to dest. */
+	if (IS_ENABLED(CFG_TEE_TA_MALLOC_DEBUG)) {
+		__utee_check_inoutbuf_size_annotation(dest, size);
+		__utee_check_inbuf_annotation(src, size);
+	} else if (IS_ENABLED(CFG_TA_STRICT_ANNOTATION_CHECKS) &&
+		   check_mem_access_rights_params(TEE_MEMORY_ACCESS_READ |
+						  TEE_MEMORY_ACCESS_WRITE |
+						  TEE_MEMORY_ACCESS_ANY_OWNER,
+						  dest, size)) {
+		TEE_Panic(0);
+	}
+	memmove(dest, src, size);
 }
 
 int32_t TEE_MemCompare(const void *buffer1, const void *buffer2, size_t size)
 {
+	/* All TA memrefs allow reads, so the local check is redundant. */
+	if (IS_ENABLED(CFG_TEE_TA_MALLOC_DEBUG)) {
+		__utee_check_inbuf_annotation(buffer1, size);
+		__utee_check_inbuf_annotation(buffer2, size);
+	}
 	return consttime_memcmp(buffer1, buffer2, size);
 }
 
@@ -630,6 +656,14 @@ int32_t __GP11_TEE_MemCompare(const void *buffer1, const void *buffer2,
 
 void TEE_MemFill(void *buff, uint32_t x, size_t size)
 {
+	if (IS_ENABLED(CFG_TEE_TA_MALLOC_DEBUG)) {
+		__utee_check_outbuf_size_annotation(buff, size);
+	} else if (IS_ENABLED(CFG_TA_STRICT_ANNOTATION_CHECKS) &&
+		   check_mem_access_rights_params(TEE_MEMORY_ACCESS_WRITE |
+						  TEE_MEMORY_ACCESS_ANY_OWNER,
+						  buff, size)) {
+		TEE_Panic(0);
+	}
 	memset(buff, x, size);
 }
 

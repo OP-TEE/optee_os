@@ -50,6 +50,18 @@ static TEE_Result check_access(uint32_t flags, void *buf, size_t len)
 	return TEE_SUCCESS;
 }
 
+void __utee_check_outbuf_size_annotation(void *buf, size_t len)
+{
+	check_res("[outbuf]", check_access(ACCESS_W_ANY, buf, len));
+}
+
+void __utee_check_inoutbuf_size_annotation(void *buf, size_t len)
+{
+	check_res("[inoutbuf]",
+		  check_access(ACCESS_RW | TEE_MEMORY_ACCESS_ANY_OWNER,
+			       buf, len));
+}
+
 void __utee_check_outbuf_annotation(void *buf, size_t *len)
 {
 	check_res("[outbuf] len",

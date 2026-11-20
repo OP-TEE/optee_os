@@ -34,6 +34,8 @@ static inline void __utee_gprof_fini(void) {}
  */
 void __utee_check_in_annotation(const void *buf, size_t len);
 void __utee_check_inbuf_annotation(const void *buf, size_t len);
+void __utee_check_outbuf_size_annotation(void *buf, size_t len);
+void __utee_check_inoutbuf_size_annotation(void *buf, size_t len);
 void __utee_check_out_annotation(void *buf, const size_t len);
 void __utee_check_inout_annotation(void *buf, const size_t len);
 void __utee_check_attr_in_annotation(const TEE_Attribute *attr, size_t count);
