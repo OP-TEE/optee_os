@@ -965,6 +965,7 @@ TEE_Result TEE_DigestDoFinal(TEE_OperationHandle operation, const void *chunk,
 			goto out;
 		}
 
+		__utee_check_outbuf_size_annotation(hash, len);
 		memcpy(hash, operation->buffer + operation->buffer_offs, len);
 		*hashLen = len;
 	} else {
@@ -1042,6 +1043,7 @@ TEE_Result TEE_DigestExtract(TEE_OperationHandle operation, void *hash,
 	}
 
 	len = MIN(operation->block_size - operation->buffer_offs, *hashLen);
+	__utee_check_outbuf_size_annotation(hash, len);
 	memcpy(hash, operation->buffer + operation->buffer_offs, len);
 	*hashLen = len;
 	operation->buffer_offs += len;
