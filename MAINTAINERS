@@ -442,6 +442,11 @@ R:	[@96boards-akebi96/optee]
 S:	Maintained
 F:	core/arch/arm/plat-uniphier/
 
+SpacemiT K1 and K3
+R:	Ahmed Fardi <ahmedfardi93@gmail.com> [@fardiahmed]
+S:	Maintained
+F:	core/arch/riscv/plat-spacemit/
+
 Spreadtrum SC9860
 S:	Orphan
 F:	core/arch/arm/plat-sprd/
