@@ -496,7 +496,7 @@ TEE_Result pas_meta_check(const struct pas_hash_segment_info *hs,
 		return TEE_ERROR_NOT_SUPPORTED;
 	}
 
-	if (hs->qc_certs || hs->qc_sig) {
+	if (hs->qc_certs || hs->qc_sig || hs->qc_meta) {
 		EMSG("PAS auth: QC-countersigned images are not supported");
 		return TEE_ERROR_NOT_SUPPORTED;
 	}
