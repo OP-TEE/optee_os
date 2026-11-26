@@ -51,6 +51,11 @@ endif
 -include core/arch/arm/plat-qcom/family/$(QCOM_ARCH_FAMILY)/qcom-arch.mk
 -include core/arch/arm/plat-qcom/family/$(QCOM_ARCH_FAMILY)/$(PLATFORM_FLAVOR)/target.mk
 
+# Both drivers would initialize the same TA window
+ifeq ($(CFG_QCOM_RAMBLUR_PIMEM_V2)-$(CFG_QCOM_RAMBLUR_PIMEM_V3),y-y)
+$(error CFG_QCOM_RAMBLUR_PIMEM_V2 and CFG_QCOM_RAMBLUR_PIMEM_V3 are exclusive)
+endif
+
 ifeq ($(CFG_QCOM_PAS_AUTH),y)
 # Authentication flow needs larger temporary allocations.
 # Override any family/target defaults when PAS auth is enabled.
