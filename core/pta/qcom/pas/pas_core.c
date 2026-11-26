@@ -12,6 +12,7 @@
 #include <util.h>
 
 #include "pas_subsys.h"
+#include "pas_xpu.h"
 
 struct qcom_pas_subsys *qcom_pas_lookup(uint32_t pas_id)
 {
@@ -312,6 +313,11 @@ TEE_Result pas_platform_auth_and_reset(uint32_t pas_id)
 		return TEE_ERROR_BAD_STATE;
 	}
 
+	/* The subsystem VMs must own the firmware before it leaves reset. */
+	res = pas_xpu_assign_to_subsys(data);
+	if (res)
+		return res;
+
 	switch (subsys->reset_seq) {
 	case QCOM_PAS_RESET_CLK_FULL:
 	case QCOM_PAS_RESET_CLK_ENABLE:
@@ -321,11 +327,19 @@ TEE_Result pas_platform_auth_and_reset(uint32_t pas_id)
 		res = subsys->ops->fw_start(data);
 		break;
 	default:
-		return TEE_ERROR_NOT_SUPPORTED;
+		res = TEE_ERROR_NOT_SUPPORTED;
+		break;
 	}
 
-	if (res == TEE_SUCCESS)
+	if (res == TEE_SUCCESS) {
 		data->loaded = true;
+	} else {
+		TEE_Result rc = pas_xpu_release_to_hlos(data);
+
+		if (rc)
+			EMSG("PAS %#"PRIx32": XPU release failed: %#"PRIx32,
+			     pas_id, rc);
+	}
 
 	return res;
 }
@@ -347,11 +361,21 @@ TEE_Result pas_platform_shutdown(uint32_t pas_id)
 	}
 
 	res = pas_fw_shutdown(subsys);
-	if (!res) {
-		subsys->data.fw_base = 0;
-		subsys->data.fw_size = 0;
-		subsys->data.loaded = false;
-	}
+	if (res)
+		return res;
 
-	return res;
+	/*
+	 * The subsystem is in reset: give its firmware region back to HLOS.
+	 * On failure keep fw_base/fw_size so that a retried shutdown can do
+	 * it, as the release needs them.
+	 */
+	res = pas_xpu_release_to_hlos(&subsys->data);
+	if (res)
+		return res;
+
+	subsys->data.loaded = false;
+	subsys->data.fw_base = 0;
+	subsys->data.fw_size = 0;
+
+	return TEE_SUCCESS;
 }
