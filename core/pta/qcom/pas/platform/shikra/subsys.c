@@ -13,6 +13,12 @@
 #include "modem.h"
 #include "pas_subsys.h"
 
+/* VMs that own the modem firmware region while the modem is running */
+static const struct xpu_tfa_vm_perm modem_xpu_vms[] = {
+	{ .vm = AC_VM_MSS_MSA, .perm = AC_PERM_R | AC_PERM_W | AC_PERM_X },
+	{ .vm = AC_VM_MSS_NAV, .perm = AC_PERM_R | AC_PERM_W | AC_PERM_X },
+};
+
 static struct qcom_pas_subsys subsystems[] = {
 	{
 		.data = {
@@ -51,6 +57,8 @@ static struct qcom_pas_subsys subsystems[] = {
 			.size = MSS_SIZE,
 			.clk_group = QCOM_CLKS_MODEM,
 			.map_type = MEM_AREA_IO_SEC,
+			.xpu_vms = modem_xpu_vms,
+			.xpu_vm_count = ARRAY_SIZE(modem_xpu_vms),
 		},
 		.ops = &modem_ops,
 		.reset_seq = QCOM_PAS_RESET_CLK_FULL,
