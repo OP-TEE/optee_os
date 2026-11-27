@@ -45,6 +45,11 @@ flavorlist-MP15-HUK-DT = $(flavor_dts_file-157A_DK1) \
 			 $(flavor_dts_file-157C_ED1_SCMI) \
 			 $(flavor_dts_file-157C_EV1_SCMI)
 
+flavorlist-MP15-SCMI = $(flavor_dts_file-157A_DK1_SCMI) \
+		       $(flavor_dts_file-157C_DK2_SCMI) \
+		       $(flavor_dts_file-157C_ED1_SCMI) \
+		       $(flavor_dts_file-157C_EV1_SCMI)
+
 flavorlist-MP15 = $(flavor_dts_file-157A_DHCOR_AVENGER96) \
 		  $(flavor_dts_file-157A_DK1) \
 		  $(flavor_dts_file-157C_DHCOM_PDK2) \
@@ -163,7 +168,11 @@ $(call force,CFG_STM32MP1_RSTCTRL,y)
 $(call force,CFG_STM32MP15_CLK,y)
 CFG_CORE_RESERVED_SHM ?= n
 CFG_MULTI_CORE_HALTING ?= y
+ifneq ($(filter $(CFG_EMBED_DTB_SOURCE_FILE), $(flavorlist-MP15-SCMI)),)
+CFG_EXTERNAL_DT ?= n
+else
 CFG_EXTERNAL_DT ?= y
+endif
 CFG_STM32_BSEC_SIP ?= y
 CFG_TEE_CORE_NB_CORE ?= 2
 CFG_WITH_PAGER ?= y
