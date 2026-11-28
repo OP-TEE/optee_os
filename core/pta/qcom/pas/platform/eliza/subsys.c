@@ -10,8 +10,14 @@
 
 #include "cdsp.h"
 #include "lpass.h"
+#include "pas_camera.h"
 #include "pas_subsys.h"
 #include "q6ss.h"
+
+static struct pas_camera_cfg camera_cfg = {
+	.qos_priority = CAMERA_ICP_QOS,
+	.dom_mask_offset = CAMERA_ICP_DOM_MASK_OFFSET,
+};
 
 static const uint32_t adsp_deps[] = { DTB_ID_QDSP6, 0 };
 static const uint32_t cdsp_deps[] = { DTB_ID_TURING, 0 };
@@ -66,6 +72,18 @@ static struct qcom_pas_subsys subsystems[] = {
 		},
 		.ops = &cdsp_ops,
 		.reset_seq = QCOM_PAS_RESET_CLK_FULL,
+	},
+	/* Linux owns the camera clocks and powers the ICP before each call */
+	{
+		.data = {
+			.pas_id = PAS_ID_CAMERA,
+			.base.pa = CAMERA_ICP_SYS_BASE,
+			.size = CAMERA_ICP_SYS_SIZE,
+			.map_type = MEM_AREA_IO_NSEC,
+			.subsystem_data = &camera_cfg,
+		},
+		.ops = &pas_camera_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
 	},
 };
 
