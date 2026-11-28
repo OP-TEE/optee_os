@@ -66,6 +66,8 @@ enum hwkm_master_key_slots {
 	HWKM_SLOT_PERSISTENT_SHARED_SLOT_PAIR2_ODD = 21,
 	/* Mixing key. */
 	HWKM_SLOT_TZ_MIXING_KEY_SLOT = 22,
+	/* Modem General purpose scratch. */
+	HWKM_SLOT_MODEM_GENERAL_PURPOSE_SLOT1 = 24,
 };
 
 enum hwkm_algo {
