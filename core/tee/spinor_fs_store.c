@@ -22,6 +22,11 @@
  * fs_htree itself: it writes the inactive version of every item, then a new
  * header, so the store needs no commit record of its own.
  *
+ * Space is reclaimed by compacting the oldest log sector: its live records
+ * are appended again and the sector is erased. Compacting the oldest sector
+ * first means removal and truncation markers in it can be dropped: every
+ * record they cancel is in the same sector or already gone. A sector full
+ * of live records is still moved, so the next one can be compacted.
  * Superseded data sectors become free at once.
  *
  * Callers serialize all accesses (the file system instance mutex).
@@ -554,14 +559,26 @@ static uint32_t keep_for(uint32_t file)
 	return SFS_RESERVE + SFS_DIRF_RESERVE;
 }
 
-/* Allocate an erased sector, leaving at least @keep free ones */
+static TEE_Result compact(struct sfs *s);
+
+/*
+ * Allocate an erased sector, leaving at least @keep free ones. Compaction
+ * passes a @keep of 0: it uses the reserve.
+ */
 static TEE_Result alloc_sector(struct sfs *s, uint32_t keep, uint32_t *sec)
 {
 	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t tries = 0;
 	uint32_t n = 0;
 
-	if (count_free(s) <= keep)
-		return TEE_ERROR_STORAGE_NO_SPACE;
+	/* Each pass compacts one log sector; give up if none helps */
+	while (keep && count_free(s) <= keep) {
+		if (tries++ >= s->nsec)
+			return TEE_ERROR_STORAGE_NO_SPACE;
+		res = compact(s);
+		if (res)
+			return res;
+	}
 
 	for (n = 0; n < s->nsec; n++) {
 		uint32_t c = (s->cursor + n) % s->nsec;
@@ -657,6 +674,108 @@ static TEE_Result append(struct sfs *s, struct sfs_rec_hdr *h,
 	if (payload_offs)
 		*payload_offs = s->head * SFS_UNIT + s->head_off + sizeof(*h);
 	s->head_off += ROUNDUP(size, 4);
+
+	return TEE_SUCCESS;
+}
+
+/* Room for records in a log sector, less what may stay unused at its end */
+#define SFS_LOG_ROOM	(SFS_UNIT - sizeof(struct sfs_log_hdr) - \
+			 ROUNDUP(sizeof(struct sfs_rec_hdr) + \
+				 SFS_MAX_PAYLOAD, 4))
+
+/*
+ * Compacting the log sectors one after the other packs their live records:
+ * a sector can only be freed if those fit in one log sector less.
+ */
+static bool compaction_frees(struct sfs *s)
+{
+	uint64_t live = 0;
+	uint32_t nlog = 0;
+	size_t n = 0;
+
+	for (n = 0; n < s->nsec; n++)
+		if (s->state[n] == SFS_SEC_LOG)
+			nlog++;
+
+	for (n = 0; n < s->nitems; n++)
+		live += ROUNDUP(sizeof(struct sfs_rec_hdr) + s->items[n].len,
+				4);
+
+	return nlog > 1 && live <= (uint64_t)(nlog - 1) * SFS_LOG_ROOM;
+}
+
+/*
+ * Move the live records of the oldest log sector to the head and erase it.
+ * A sector holding only live records frees nothing itself, but moving it
+ * lets the next oldest sector be compacted.
+ */
+static TEE_Result compact(struct sfs *s)
+{
+	uint8_t payload[SFS_MAX_PAYLOAD] = { };
+	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t victim = UINT32_MAX;
+	uint32_t invalid = 0;
+	uint32_t n = 0;
+
+	if (!compaction_frees(s))
+		return TEE_ERROR_STORAGE_NO_SPACE;
+
+	for (n = 0; n < s->nsec; n++) {
+		if (s->state[n] != SFS_SEC_LOG ||
+		    (s->head_valid && n == s->head))
+			continue;
+		if (victim == UINT32_MAX || s->log_seq[n] < s->log_seq[victim])
+			victim = n;
+	}
+	if (victim == UINT32_MAX)
+		return TEE_ERROR_STORAGE_NO_SPACE;
+
+	for (n = 0; n < s->nitems; n++) {
+		struct sfs_item *it = s->items + n;
+		struct sfs_rec_hdr h = {
+			.type = it->type, .vers = it->vers, .file = it->file,
+			.idx = it->idx, .len = it->len,
+			.data_crc = it->data_crc,
+		};
+		uint32_t offs = 0;
+
+		if (it->rec_sector != victim)
+			continue;
+
+		if (it->type == SFS_REC_BLOCK) {
+			h.sector = it->loc;
+		} else {
+			res = spi_nor_read(s->nor, s->base + it->loc, payload,
+					   it->len);
+			if (res)
+				return res;
+		}
+
+		res = append(s, &h, payload, 0, &offs);
+		if (res)
+			return res;
+
+		it->seq = h.seq;
+		it->rec_sector = s->head;
+		if (it->type != SFS_REC_BLOCK)
+			it->loc = offs;
+	}
+
+	/*
+	 * Clear the header first: an erase cut by power loss can leave old
+	 * records without the markers that cancelled them, they must not be
+	 * replayed. Programming bits to 0 needs no erase.
+	 */
+	res = spi_nor_write(s->nor, sec_addr(s, victim), &invalid,
+			    sizeof(invalid));
+	if (res)
+		return res;
+	s->state[victim] = SFS_SEC_FREE;
+
+	res = spi_nor_erase(s->nor, sec_addr(s, victim), SFS_UNIT);
+	if (res)
+		return res;
+	s->state[victim] = SFS_SEC_ERASED;
 
 	return TEE_SUCCESS;
 }
