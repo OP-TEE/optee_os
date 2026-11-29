@@ -42,4 +42,9 @@ struct tee_fs_backend_ops {
 	TEE_Result (*remove)(const struct tee_fs_dirfile_fileh *dfh);
 };
 
+#ifdef CFG_SPI_NOR_FS
+/* SPI-NOR flash item store, core/tee/spinor_fs_store.c */
+extern const struct tee_fs_backend_ops spinor_fs_backend;
+#endif
+
 #endif /* __TEE_TEE_FS_BACKEND_H */
