@@ -1076,3 +1076,211 @@ const struct tee_fs_backend_ops spinor_fs_backend = {
 	.truncate = be_truncate,
 	.remove = be_remove,
 };
+
+#ifdef CFG_SPI_NOR_EMBEDDED_TEST
+/*
+ * Store self test, run with the core self tests. It formats, writes,
+ * remounts, injects a torn record and fills the flash partition labelled
+ * SPINOR_FS_TEST_PARTITION, on whichever flash declares it, and touches no
+ * other part of a flash. Without that partition it is skipped.
+ */
+#define SPINOR_FS_TEST_PARTITION	"spinor-fs-test"
+
+static unsigned int st_failures;
+
+static void st_check(bool cond, const char *what, int line)
+{
+	if (!cond) {
+		EMSG("SPI-NOR FS store self test failed at line %d: %s", line,
+		     what);
+		st_failures++;
+	}
+}
+
+#define ST_CHECK(cond)	st_check((cond), #cond, __LINE__)
+
+static void st_fill(uint8_t *buf, size_t len, uint8_t seed)
+{
+	size_t n = 0;
+
+	for (n = 0; n < len; n++)
+		buf[n] = seed + n * 7;
+}
+
+static bool st_item_is(struct sfs *s, uint32_t file, uint8_t type,
+		       uint32_t idx, uint8_t seed)
+{
+	uint8_t *buf = malloc(SFS_UNIT);
+	uint8_t *ref = malloc(SFS_UNIT);
+	size_t len = 0;
+	bool ok = false;
+
+	if (buf && ref &&
+	    !sfs_read_item(s, file, type, idx, 0, buf, &len) &&
+	    len == item_size(type)) {
+		st_fill(ref, len, seed);
+		ok = !memcmp(buf, ref, len);
+	}
+
+	free(buf);
+	free(ref);
+
+	return ok;
+}
+
+static TEE_Result st_remount(struct sfs *s, unsigned int dev, uint64_t offs,
+			     uint64_t size)
+{
+	sfs_unmount(s);
+
+	return sfs_init(s, dev, offs, size);
+}
+
+TEE_Result spinor_fs_store_self_test(void)
+{
+	struct spi_nor_partition *part = NULL;
+	struct spi_nor *nor = NULL;
+	struct sfs s = { };
+	uint8_t *data = NULL;
+	uint64_t offs = 0;
+	uint64_t size = 0;
+	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t n = 0;
+
+	part = spi_nor_find_partition(SPINOR_FS_TEST_PARTITION);
+	if (!part) {
+		IMSG("SPI-NOR FS store self test: no \"%s\", skipped",
+		     SPINOR_FS_TEST_PARTITION);
+		return TEE_SUCCESS;
+	}
+	nor = part->nor;
+	offs = part->offs;
+	size = ROUNDDOWN(part->size, SFS_UNIT);
+	if (size / SFS_UNIT < 16) {
+		EMSG("SPI-NOR FS store self test: \"%s\" < 16 sectors",
+		     SPINOR_FS_TEST_PARTITION);
+		return TEE_ERROR_GENERIC;
+	}
+
+	data = malloc(SFS_UNIT);
+	if (!data)
+		return TEE_ERROR_OUT_OF_MEMORY;
+
+	st_failures = 0;
+
+	/* Format: an erased region mounts empty */
+	ST_CHECK(!spi_nor_erase(nor, offs, size));
+	ST_CHECK(!sfs_init(&s, CFG_SPI_NOR_FS_DEVICE, offs, size));
+	ST_CHECK(!s.nitems);
+
+	/* Write all item types, overwrite one, then remount */
+	st_fill(data, SFS_UNIT, 1);
+	ST_CHECK(!sfs_write_item(&s, 1, SFS_REC_HEAD, 0, 0, data));
+	st_fill(data, SFS_UNIT, 2);
+	ST_CHECK(!sfs_write_item(&s, 1, SFS_REC_NODE, 0, 0, data));
+	st_fill(data, SFS_UNIT, 3);
+	ST_CHECK(!sfs_write_item(&s, 1, SFS_REC_BLOCK, 0, 0, data));
+	st_fill(data, SFS_UNIT, 4);
+	ST_CHECK(!sfs_write_item(&s, 1, SFS_REC_BLOCK, 0, 0, data));
+	st_fill(data, SFS_UNIT, 5);
+	ST_CHECK(!sfs_write_item(&s, 2, SFS_REC_BLOCK, 7, 0, data));
+	ST_CHECK(!st_remount(&s, CFG_SPI_NOR_FS_DEVICE, offs, size));
+	ST_CHECK(st_item_is(&s, 1, SFS_REC_HEAD, 0, 1));
+	ST_CHECK(st_item_is(&s, 1, SFS_REC_NODE, 0, 2));
+	ST_CHECK(st_item_is(&s, 1, SFS_REC_BLOCK, 0, 4));
+	ST_CHECK(st_item_is(&s, 2, SFS_REC_BLOCK, 7, 5));
+
+	/* Truncation and removal survive a remount */
+	ST_CHECK(!sfs_truncate_file(&s, 2, 7));
+	ST_CHECK(!sfs_remove_file(&s, 1));
+	ST_CHECK(!st_remount(&s, CFG_SPI_NOR_FS_DEVICE, offs, size));
+	ST_CHECK(!file_exists(&s, 1));
+	ST_CHECK(!find_item(&s, 2, SFS_REC_BLOCK, 7, 0));
+
+	/* A torn record is ignored and appending resumes in a new sector */
+	st_fill(data, SFS_UNIT, 6);
+	ST_CHECK(!sfs_write_item(&s, 3, SFS_REC_NODE, 1, 0, data));
+	if (s.head_valid) {
+		struct sfs_rec_hdr h = {
+			.magic = SFS_REC_MAGIC, .type = SFS_REC_NODE,
+			.file = 3, .idx = 1, .seq = UINT32_MAX - 1,
+			.len = item_size(SFS_REC_NODE), .crc = 0x12345678,
+		};
+
+		ST_CHECK(!spi_nor_write(nor, sec_addr(&s, s.head) +
+					s.head_off, &h, sizeof(h)));
+	}
+	ST_CHECK(!st_remount(&s, CFG_SPI_NOR_FS_DEVICE, offs, size));
+	ST_CHECK(st_item_is(&s, 3, SFS_REC_NODE, 1, 6));
+	ST_CHECK(!s.head_valid);
+	st_fill(data, SFS_UNIT, 7);
+	ST_CHECK(!sfs_write_item(&s, 3, SFS_REC_NODE, 2, 0, data));
+	ST_CHECK(!st_remount(&s, CFG_SPI_NOR_FS_DEVICE, offs, size));
+	ST_CHECK(st_item_is(&s, 3, SFS_REC_NODE, 2, 7));
+
+	/* Rewriting one item many times wraps the log through compaction */
+	for (n = 0; n < 4 * s.nsec * (SFS_UNIT / 128); n++) {
+		st_fill(data, SFS_UNIT, n);
+		res = sfs_write_item(&s, 4, SFS_REC_NODE, 0, 0, data);
+		if (res)
+			break;
+	}
+	ST_CHECK(!res);
+	ST_CHECK(!st_remount(&s, CFG_SPI_NOR_FS_DEVICE, offs, size));
+	ST_CHECK(st_item_is(&s, 4, SFS_REC_NODE, 0, (uint8_t)(n - 1)));
+
+	/*
+	 * Items written once end up packed in full log sectors; rewriting
+	 * another item must still compact past them.
+	 */
+	st_fill(data, SFS_UNIT, 8);
+	for (n = 0; n < 100; n++)
+		ST_CHECK(!sfs_write_item(&s, 7, SFS_REC_NODE, n, 0, data));
+	for (n = 0; n < 4 * s.nsec * (SFS_UNIT / 128); n++) {
+		res = sfs_write_item(&s, 4, SFS_REC_NODE, 0, 0, data);
+		if (res)
+			break;
+	}
+	ST_CHECK(!res);
+	ST_CHECK(!st_remount(&s, CFG_SPI_NOR_FS_DEVICE, offs, size));
+	ST_CHECK(st_item_is(&s, 7, SFS_REC_NODE, 99, 8));
+	ST_CHECK(!sfs_remove_file(&s, 7));
+
+	/* Of two blocks on one sector, the newer wins at mount */
+	st_fill(data, SFS_UNIT, 9);
+	ST_CHECK(!sfs_write_item(&s, 8, SFS_REC_BLOCK, 0, 0, data));
+	if (find_item(&s, 8, SFS_REC_BLOCK, 0, 0)) {
+		struct sfs_rec_hdr h = {
+			.type = SFS_REC_BLOCK, .file = 9,
+			.sector = find_item(&s, 8, SFS_REC_BLOCK, 0, 0)->loc,
+			.data_crc = crc32_update(0, data, SFS_UNIT),
+		};
+
+		ST_CHECK(!append(&s, &h, NULL, SFS_RESERVE, NULL));
+	}
+	ST_CHECK(!st_remount(&s, CFG_SPI_NOR_FS_DEVICE, offs, size));
+	ST_CHECK(!find_item(&s, 8, SFS_REC_BLOCK, 0, 0));
+	ST_CHECK(st_item_is(&s, 9, SFS_REC_BLOCK, 0, 9));
+	ST_CHECK(!sfs_remove_file(&s, 9));
+
+	/*
+	 * Filling with data blocks ends with NO_SPACE, dirf.db can still be
+	 * updated, and removal frees
+	 */
+	for (n = 0; n < s.nsec; n++) {
+		res = sfs_write_item(&s, 5, SFS_REC_BLOCK, n, 0, data);
+		if (res)
+			break;
+	}
+	ST_CHECK(res == TEE_ERROR_STORAGE_NO_SPACE);
+	ST_CHECK(!sfs_write_item(&s, SFS_DIRF_FILE, SFS_REC_BLOCK, 0, 0, data));
+	ST_CHECK(!sfs_write_item(&s, SFS_DIRF_FILE, SFS_REC_HEAD, 0, 0, data));
+	ST_CHECK(!sfs_remove_file(&s, 5));
+	ST_CHECK(!sfs_write_item(&s, 6, SFS_REC_BLOCK, 0, 0, data));
+
+	sfs_unmount(&s);
+	free(data);
+
+	return st_failures ? TEE_ERROR_GENERIC : TEE_SUCCESS;
+}
+#endif

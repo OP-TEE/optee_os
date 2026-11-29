@@ -47,4 +47,14 @@ struct tee_fs_backend_ops {
 extern const struct tee_fs_backend_ops spinor_fs_backend;
 #endif
 
+#if defined(CFG_SPI_NOR_FS) && defined(CFG_SPI_NOR_EMBEDDED_TEST)
+/* Store format, remount, torn-record and fill tests on a test partition */
+TEE_Result spinor_fs_store_self_test(void);
+#else
+static inline TEE_Result spinor_fs_store_self_test(void)
+{
+	return TEE_SUCCESS;
+}
+#endif
+
 #endif /* __TEE_TEE_FS_BACKEND_H */
