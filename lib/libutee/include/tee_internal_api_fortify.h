@@ -67,6 +67,23 @@ __utee_fortify_declare_real(TEE_ReadObjectData);
 __utee_fortify_declare_real(TEE_GenerateRandom);
 __utee_fortify_declare_real(TEE_BigIntInit);
 __utee_fortify_declare_real(TEE_BigIntInitFMM);
+__utee_fortify_declare_real(TEE_GetPropertyAsString);
+__utee_fortify_declare_real(TEE_GetPropertyAsBinaryBlock);
+__utee_fortify_declare_real(TEE_GetPropertyName);
+__utee_fortify_declare_real(TEE_GetObjectBufferAttribute);
+__utee_fortify_declare_real(TEE_GetOperationInfoMultiple);
+__utee_fortify_declare_real(TEE_DigestDoFinal);
+__utee_fortify_declare_real(TEE_DigestExtract);
+__utee_fortify_declare_real(TEE_CipherUpdate);
+__utee_fortify_declare_real(TEE_CipherDoFinal);
+__utee_fortify_declare_real(TEE_MACComputeFinal);
+__utee_fortify_declare_real(TEE_AEUpdate);
+__utee_fortify_declare_real(TEE_AEEncryptFinal);
+__utee_fortify_declare_real(TEE_AEDecryptFinal);
+__utee_fortify_declare_real(TEE_AsymmetricEncrypt);
+__utee_fortify_declare_real(TEE_AsymmetricDecrypt);
+__utee_fortify_declare_real(TEE_AsymmetricSignDigest);
+__utee_fortify_declare_real(TEE_BigIntConvertToOctetString);
 
 #undef __utee_fortify_declare_real
 #undef __utee_fortify_decl
@@ -135,6 +152,293 @@ TEE_BigIntInitFMM(TEE_BigIntFMM * const bigIntFMM __utee_pos0,
 {
 	__utee_check_words(bigIntFMM, len);
 	__utee_fortify_real_TEE_BigIntInitFMM(bigIntFMM, len);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_GetPropertyAsString(TEE_PropSetHandle propset,
+			const char *name,
+			char * const valueBuffer __utee_pos0,
+			__utee_fortify_size_t *valueBufferLen)
+{
+	if (valueBufferLen)
+		__utee_check_bytes(valueBuffer, *valueBufferLen);
+	return __utee_fortify_real_TEE_GetPropertyAsString(propset,
+							   name,
+							   valueBuffer,
+							   valueBufferLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_GetPropertyAsBinaryBlock(TEE_PropSetHandle propset,
+			     const char *name,
+			     void * const valueBuffer __utee_pos0,
+			     __utee_fortify_size_t *valueBufferLen)
+{
+	if (valueBufferLen)
+		__utee_check_bytes(valueBuffer, *valueBufferLen);
+	return __utee_fortify_real_TEE_GetPropertyAsBinaryBlock(propset,
+								name,
+								valueBuffer,
+								valueBufferLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_GetPropertyName(TEE_PropSetHandle enumerator,
+		    void * const nameBuffer __utee_pos0,
+		    __utee_fortify_size_t *nameBufferLen)
+{
+	if (nameBufferLen)
+		__utee_check_bytes(nameBuffer, *nameBufferLen);
+	return __utee_fortify_real_TEE_GetPropertyName(enumerator,
+						       nameBuffer,
+						       nameBufferLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_GetObjectBufferAttribute(TEE_ObjectHandle object,
+			     uint32_t attributeID,
+			     void * const buffer __utee_pos0,
+			     __utee_fortify_size_t *size)
+{
+	if (size)
+		__utee_check_bytes(buffer, *size);
+	return __utee_fortify_real_TEE_GetObjectBufferAttribute(object,
+								attributeID,
+								buffer,
+								size);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_GetOperationInfoMultiple(TEE_OperationHandle operation,
+			     TEE_OperationInfoMultiple * const info __utee_pos0,
+			     __utee_fortify_size_t *operationSize)
+{
+	if (operationSize)
+		__utee_check_bytes(info, *operationSize);
+	return __utee_fortify_real_TEE_GetOperationInfoMultiple(operation,
+								info,
+								operationSize);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_DigestDoFinal(TEE_OperationHandle operation,
+		  const void *chunk,
+		  __utee_fortify_size_t chunkLen,
+		  void * const hash __utee_pos0,
+		  __utee_fortify_size_t *hashLen)
+{
+	if (hashLen)
+		__utee_check_bytes(hash, *hashLen);
+	return __utee_fortify_real_TEE_DigestDoFinal(operation,
+						     chunk,
+						     chunkLen,
+						     hash,
+						     hashLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_DigestExtract(TEE_OperationHandle operation,
+		  void * const hash __utee_pos0,
+		  size_t *hashLen)
+{
+	if (hashLen)
+		__utee_check_bytes(hash, *hashLen);
+	return __utee_fortify_real_TEE_DigestExtract(operation, hash, hashLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_CipherUpdate(TEE_OperationHandle operation,
+		 const void *srcData,
+		 __utee_fortify_size_t srcLen,
+		 void * const destData __utee_pos0,
+		 __utee_fortify_size_t *destLen)
+{
+	if (destLen)
+		__utee_check_bytes(destData, *destLen);
+	return __utee_fortify_real_TEE_CipherUpdate(operation,
+						    srcData,
+						    srcLen,
+						    destData,
+						    destLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_CipherDoFinal(TEE_OperationHandle operation,
+		  const void *srcData,
+		  __utee_fortify_size_t srcLen,
+		  void * const destData __utee_pos0,
+		  __utee_fortify_size_t *destLen)
+{
+	if (destLen)
+		__utee_check_bytes(destData, *destLen);
+	return __utee_fortify_real_TEE_CipherDoFinal(operation,
+						     srcData,
+						     srcLen,
+						     destData,
+						     destLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_MACComputeFinal(TEE_OperationHandle operation,
+		    const void *message,
+		    __utee_fortify_size_t messageLen,
+		    void * const mac __utee_pos0,
+		    __utee_fortify_size_t *macLen)
+{
+	if (macLen)
+		__utee_check_bytes(mac, *macLen);
+	return __utee_fortify_real_TEE_MACComputeFinal(operation,
+						       message,
+						       messageLen,
+						       mac,
+						       macLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_AEUpdate(TEE_OperationHandle operation,
+	     const void *srcData,
+	     __utee_fortify_size_t srcLen,
+	     void * const destData __utee_pos0,
+	     __utee_fortify_size_t *destLen)
+{
+	if (destLen)
+		__utee_check_bytes(destData, *destLen);
+	return __utee_fortify_real_TEE_AEUpdate(operation,
+						srcData,
+						srcLen,
+						destData,
+						destLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_AEEncryptFinal(TEE_OperationHandle operation,
+		   const void *srcData,
+		   __utee_fortify_size_t srcLen,
+		   void * const destData __utee_pos0,
+		   __utee_fortify_size_t *destLen,
+		   void * const tag __utee_pos0,
+		   __utee_fortify_size_t *tagLen)
+{
+	if (destLen)
+		__utee_check_bytes(destData, *destLen);
+	if (tagLen)
+		__utee_check_bytes(tag, *tagLen);
+	return __utee_fortify_real_TEE_AEEncryptFinal(operation,
+						      srcData,
+						      srcLen,
+						      destData,
+						      destLen,
+						      tag,
+						      tagLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_AEDecryptFinal(TEE_OperationHandle operation,
+		   const void *srcData,
+		   __utee_fortify_size_t srcLen,
+		   void * const destData __utee_pos0,
+		   __utee_fortify_size_t *destLen,
+		   void *tag,
+		   __utee_fortify_size_t tagLen)
+{
+	if (destLen)
+		__utee_check_bytes(destData, *destLen);
+	return __utee_fortify_real_TEE_AEDecryptFinal(operation,
+						      srcData,
+						      srcLen,
+						      destData,
+						      destLen,
+						      tag,
+						      tagLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_AsymmetricEncrypt(TEE_OperationHandle operation,
+		      const TEE_Attribute *params,
+		      uint32_t paramCount,
+		      const void *srcData,
+		      __utee_fortify_size_t srcLen,
+		      void * const destData __utee_pos0,
+		      __utee_fortify_size_t *destLen)
+{
+	if (destLen)
+		__utee_check_bytes(destData, *destLen);
+	return __utee_fortify_real_TEE_AsymmetricEncrypt(operation,
+							 params,
+							 paramCount,
+							 srcData,
+							 srcLen,
+							 destData,
+							 destLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_AsymmetricDecrypt(TEE_OperationHandle operation,
+		      const TEE_Attribute *params,
+		      uint32_t paramCount,
+		      const void *srcData,
+		      __utee_fortify_size_t srcLen,
+		      void * const destData __utee_pos0,
+		      __utee_fortify_size_t *destLen)
+{
+	if (destLen)
+		__utee_check_bytes(destData, *destLen);
+	return __utee_fortify_real_TEE_AsymmetricDecrypt(operation,
+							 params,
+							 paramCount,
+							 srcData,
+							 srcLen,
+							 destData,
+							 destLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_AsymmetricSignDigest(TEE_OperationHandle operation,
+			 const TEE_Attribute *params,
+			 uint32_t paramCount,
+			 const void *digest,
+			 __utee_fortify_size_t digestLen,
+			 void * const signature __utee_pos0,
+			 __utee_fortify_size_t *signatureLen)
+{
+	if (signatureLen)
+		__utee_check_bytes(signature, *signatureLen);
+	return __utee_fortify_real_TEE_AsymmetricSignDigest(operation,
+							    params,
+							    paramCount,
+							    digest,
+							    digestLen,
+							    signature,
+							    signatureLen);
+}
+
+__utee_fortify_storage
+inline __utee_fortify_attrs TEE_Result
+TEE_BigIntConvertToOctetString(uint8_t * const buffer __utee_pos0,
+			       __utee_fortify_size_t *bufferLen,
+			       const TEE_BigInt *bigInt)
+{
+	if (bufferLen)
+		__utee_check_bytes(buffer, *bufferLen);
+	return __utee_fortify_real_TEE_BigIntConvertToOctetString(buffer,
+								  bufferLen,
+								  bigInt);
 }
 
 #undef __utee_fortify_size_t
