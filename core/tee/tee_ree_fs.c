@@ -817,6 +817,39 @@ static void put_dirh(struct tee_fs_dirfile_dirh *dirh, bool close)
 	}
 }
 
+static bool recover_overwrite_entry(struct tee_fs_dirfile_dirh **dirh,
+				    struct tee_pobj *po,
+				    struct tee_fs_dirfile_fileh *old_dfh)
+{
+	struct tee_fs_dirfile_fileh selected = { };
+	TEE_Result res = TEE_SUCCESS;
+
+	/* Discard the directory state modified by the failed commit. */
+	put_dirh(*dirh, true);
+	*dirh = NULL;
+
+	res = get_dirh(dirh);
+	if (res)
+		return false;
+
+	res = tee_fs_dirfile_find(*dirh, &po->uuid, po->obj_id,
+				  po->obj_id_len, &selected);
+	if (res)
+		return false;
+
+	if (selected.idx == old_dfh->idx &&
+	    selected.file_number == old_dfh->file_number &&
+	    !memcmp(selected.hash, old_dfh->hash, sizeof(selected.hash)))
+		return true;
+
+	res = tee_fs_dirfile_rename(*dirh, &po->uuid, old_dfh,
+				    po->obj_id, po->obj_id_len);
+	if (res)
+		return false;
+
+	return !commit_dirh_writes(*dirh);
+}
+
 static TEE_Result ree_fs_open(struct tee_pobj *po, size_t *size,
 			      struct tee_file_handle **fh)
 {
@@ -877,7 +910,9 @@ out:
 
 static TEE_Result set_name(struct tee_fs_dirfile_dirh *dirh,
 			   struct ree_fs_object *fdp, struct tee_pobj *po,
-			   bool overwrite)
+			   bool overwrite,
+			   struct tee_fs_dirfile_fileh *previous,
+			   bool *commit_failed)
 {
 	TEE_Result res;
 	bool have_old_dfh = false;
@@ -888,8 +923,10 @@ static TEE_Result set_name(struct tee_fs_dirfile_dirh *dirh,
 	if (!overwrite && !res)
 		return TEE_ERROR_ACCESS_CONFLICT;
 
-	if (!res)
+	if (!res) {
 		have_old_dfh = true;
+		*previous = old_dfh;
+	}
 
 	/*
 	 * If old_dfh wasn't found, the idx will be -1 and
@@ -903,8 +940,10 @@ static TEE_Result set_name(struct tee_fs_dirfile_dirh *dirh,
 		return res;
 
 	res = commit_dirh_writes(dirh);
-	if (res)
+	if (res) {
+		*commit_failed = true;
 		return res;
+	}
 
 	if (have_old_dfh)
 		tee_fs_rpc_remove_dfh(OPTEE_RPC_CMD_FS, &old_dfh);
@@ -934,8 +973,11 @@ static TEE_Result ree_fs_create(struct tee_pobj *po, bool overwrite,
 	struct ree_fs_object *old = NULL;
 	struct tee_fs_dirfile_dirh *dirh = NULL;
 	struct tee_fs_dirfile_fileh dfh;
+	struct tee_fs_dirfile_fileh previous = { .idx = -1 };
 	TEE_Result res;
 	size_t pos = 0;
+	bool commit_failed = false;
+	bool rollback_succeeded = false;
 
 	/* One of data_core and data_user must be NULL */
 	assert(!data_core || !data_user);
@@ -981,7 +1023,7 @@ static TEE_Result ree_fs_create(struct tee_pobj *po, bool overwrite,
 	if (res)
 		goto out;
 
-	res = set_name(dirh, fdp, po, overwrite);
+	res = set_name(dirh, fdp, po, overwrite, &previous, &commit_failed);
 	if (res)
 		goto out;
 
@@ -996,6 +1038,25 @@ static TEE_Result ree_fs_create(struct tee_pobj *po, bool overwrite,
 	po->fs_private = fdp;
 out:
 	if (res) {
+		bool failed_overwrite = commit_failed && previous.idx >= 0;
+
+		if (failed_overwrite) {
+			rollback_succeeded = recover_overwrite_entry(&dirh, po,
+								     &previous);
+			if (!rollback_succeeded && po->fs_private) {
+				old = po->fs_private;
+				/*
+				 * Block old handles if the directory may select
+				 * another file.
+				 */
+				tee_fs_htree_close(&old->ht);
+			}
+			/* The caller must not remove the old object by ID. */
+			if (res == TEE_ERROR_CORRUPT_OBJECT ||
+			    res == TEE_ERROR_NO_DATA ||
+			    res == TEE_ERROR_BAD_FORMAT)
+				res = TEE_ERROR_STORAGE_NOT_AVAILABLE;
+		}
 		put_dirh(dirh, true);
 		if (*fh) {
 			ree_fs_close_primitive(*fh);
