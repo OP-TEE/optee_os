@@ -4727,7 +4727,7 @@ TEE_Result syscall_asymm_operate(unsigned long state,
 			if (params[n].attributeID == TEE_ATTR_RSA_OAEP_LABEL) {
 				label = params[n].content.ref.buffer;
 				label_len = params[n].content.ref.length;
-				break;
+				continue;
 			}
 
 			if (cs->algo != TEE_ALG_RSAES_PKCS1_V1_5 &&
