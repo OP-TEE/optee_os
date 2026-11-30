@@ -204,12 +204,13 @@ static TEE_Result check_hw_binding(const struct pas_mbn *mbn)
 }
 
 static TEE_Result verify_oem_signature(const struct pas_mbn *hs,
+				       const uint8_t *meta_data,
+				       size_t meta_data_size,
 				       uint32_t pas_id,
 				       const uint8_t *anchor)
 {
 	uint32_t rot_hash_algo = TEE_ALG_SHA384;
 	TEE_Result res = TEE_ERROR_GENERIC;
-	struct pas_oem_metadata meta = { };
 	struct pas_fuse_mrc_info mrc = { };
 	uint8_t *signed_copy = NULL;
 	const uint8_t *roots = NULL;
@@ -217,6 +218,7 @@ static TEE_Result verify_oem_signature(const struct pas_mbn *hs,
 	const uint8_t *leaf = NULL;
 	bool eku_enforced = false;
 	uint32_t root_cert_sel = SECBOOT_DEFAULT_ROOT_CERT_SEL;
+	uint32_t metadata_sel = 0;
 	uint32_t sig_algo = 0;
 	size_t signed_len = 0;
 	size_t roots_len = 0;
@@ -227,8 +229,9 @@ static TEE_Result verify_oem_signature(const struct pas_mbn *hs,
 		return TEE_ERROR_SECURITY;
 	}
 
-	if (pas_meta_get(hs, &meta) == TEE_SUCCESS)
-		root_cert_sel = meta.root_cert_sel;
+	if (pas_meta_get_root_cert_sel(meta_data, meta_data_size,
+				       &metadata_sel) == TEE_SUCCESS)
+		root_cert_sel = metadata_sel;
 
 	res = pas_fuse_get_mrc_info(&mrc);
 	if (res) {
@@ -319,9 +322,9 @@ static TEE_Result verify_oem_signature(const struct pas_mbn *hs,
 	return TEE_SUCCESS;
 }
 
-static TEE_Result get_arb_rollback_state(const struct pas_hash_segment_info *hs,
+static TEE_Result get_arb_rollback_state(const struct pas_mbn *hs,
 					 uint32_t pas_id,
-					 struct pas_oem_metadata *meta,
+					 uint32_t *image_ver,
 					 uint32_t *dev_ver)
 {
 	enum pas_arb_fuse_bank bank = PAS_ARB_HLOS_FUSE_BANK;
@@ -336,7 +339,7 @@ static TEE_Result get_arb_rollback_state(const struct pas_hash_segment_info *hs,
 		return TEE_ERROR_NOT_SUPPORTED;
 	}
 
-	res = pas_meta_get(hs, meta);
+	res = pas_meta_get_anti_rollback(hs, image_ver);
 	if (res) {
 		EMSG("PAS ARB: bad or missing OEM metadata");
 		return res;
@@ -345,56 +348,62 @@ static TEE_Result get_arb_rollback_state(const struct pas_hash_segment_info *hs,
 	return pas_fuse_get_pil_rollback_version(dev_ver);
 }
 
-static TEE_Result check_anti_rollback(const struct pas_hash_segment_info *hs,
+static TEE_Result check_anti_rollback(const struct pas_mbn *hs,
 				      uint32_t pas_id)
 {
-	struct pas_oem_metadata meta = { };
 	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t image_ver = 0;
 	uint32_t dev_ver = 0;
 
-	res = get_arb_rollback_state(hs, pas_id, &meta, &dev_ver);
+	if (!IS_ENABLED(CFG_QCOM_PAS_ARB))
+		return TEE_SUCCESS;
+
+	res = get_arb_rollback_state(hs, pas_id, &image_ver, &dev_ver);
 	if (res)
 		return res;
 
-	if (meta.anti_rollback < dev_ver) {
+	if (image_ver < dev_ver) {
 		EMSG("PAS ARB: image version %#"PRIx32" < device %#"PRIx32,
-		     meta.anti_rollback, dev_ver);
+		     image_ver, dev_ver);
 		return TEE_ERROR_SECURITY;
 	}
 
 	return TEE_SUCCESS;
 }
 
-TEE_Result pas_sig_auth_commit_rollback(const struct pas_hash_segment_info *hs,
+TEE_Result pas_sig_auth_commit_rollback(const struct pas_mbn *hs,
 					uint32_t pas_id,
 					enum pas_secboot_state secboot_state)
 {
-	struct pas_oem_metadata meta = { };
 	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t image_ver = 0;
 	uint32_t dev_ver = 0;
+
+	if (!IS_ENABLED(CFG_QCOM_PAS_ARB))
+		return TEE_SUCCESS;
 
 	if (secboot_state == PAS_SECBOOT_OFF)
 		return TEE_SUCCESS;
 
-	res = get_arb_rollback_state(hs, pas_id, &meta, &dev_ver);
+	res = get_arb_rollback_state(hs, pas_id, &image_ver, &dev_ver);
 	if (res)
 		return res;
 
 	/* The floor may have moved since INIT_IMAGE checked this image */
-	if (meta.anti_rollback < dev_ver) {
+	if (image_ver < dev_ver) {
 		EMSG("PAS ARB: image version %#"PRIx32" < device %#"PRIx32,
-		     meta.anti_rollback, dev_ver);
+		     image_ver, dev_ver);
 		return TEE_ERROR_SECURITY;
 	}
 
 	/* Equal to the floor: nothing to advance */
-	if (meta.anti_rollback == dev_ver)
+	if (image_ver == dev_ver)
 		return TEE_SUCCESS;
 
-	res = pas_fuse_blow_pil_rollback_version(meta.anti_rollback);
+	res = pas_fuse_blow_pil_rollback_version(image_ver);
 	if (res) {
 		EMSG("PAS ARB: fuse advance to %#"PRIx32" failed: %#"PRIx32,
-		     meta.anti_rollback, res);
+		     image_ver, res);
 		return res;
 	}
 
@@ -443,7 +452,8 @@ TEE_Result pas_sig_auth_verify_image(const struct pas_mbn *hs,
 		return TEE_ERROR_NOT_SUPPORTED;
 	}
 
-	res = verify_oem_signature(hs, pas_id, anchor);
+	res = verify_oem_signature(hs, meta_data, meta_data_size, pas_id,
+				   anchor);
 	if (res)
 		return res;
 

@@ -252,6 +252,7 @@ static TEE_Result pas_meta_v7_get_sw_id(const struct pas_mbn *mbn,
 				value); \
 	}
 
+PAS_META_V7_GETTER(anti_rollback, anti_rollback)
 PAS_META_V7_GETTER(hw_id, hw_id)
 PAS_META_V7_GETTER(oem_id, oem_id)
 PAS_META_V7_GETTER(model_id, model_id)
@@ -342,6 +343,7 @@ const struct pas_meta_ops pas_meta_v7_ops = {
 	.validate_version = pas_meta_v7_validate_version,
 	.validate_options = pas_meta_v7_validate_options,
 	.get_sw_id = pas_meta_v7_get_sw_id,
+	.get_anti_rollback = pas_meta_v7_get_anti_rollback,
 	.get_hw_id = pas_meta_v7_get_hw_id,
 	.get_oem_id = pas_meta_v7_get_oem_id,
 	.get_model_id = pas_meta_v7_get_model_id,
