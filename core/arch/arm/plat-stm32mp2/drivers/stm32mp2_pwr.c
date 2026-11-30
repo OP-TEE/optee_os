@@ -4,6 +4,7 @@
  */
 
 #include <arm.h>
+#include <assert.h>
 #include <config.h>
 #include <drivers/clk.h>
 #include <drivers/clk_dt.h>
@@ -105,7 +106,7 @@ vaddr_t stm32_pwr_base(void)
 	return pwr_d->base;
 }
 
-static TEE_Result handle_available_semaphores(void)
+static TEE_Result stm32mp2_pwr_handle_available_semaphores(void)
 {
 	TEE_Result res = TEE_ERROR_GENERIC;
 	uint32_t cidcfgr = 0;
@@ -146,9 +147,8 @@ static TEE_Result handle_available_semaphores(void)
 	return TEE_SUCCESS;
 }
 
-static TEE_Result apply_rif_config(bool is_tdcid)
+static void stm32mp2_pwr_apply_rif_config(bool is_tdcid)
 {
-	TEE_Result res = TEE_ERROR_ACCESS_DENIED;
 	uint32_t r_priv = 0;
 	uint32_t r_sec = 0;
 	uint32_t wio_priv = 0;
@@ -157,7 +157,7 @@ static TEE_Result apply_rif_config(bool is_tdcid)
 	unsigned int i = 0;
 
 	if (!pwr_d->conf_data)
-		return TEE_SUCCESS;
+		return;
 
 	if (is_tdcid) {
 		for (i = 0; i < _PWR_NB_RESOURCES; i++) {
@@ -181,8 +181,7 @@ static TEE_Result apply_rif_config(bool is_tdcid)
 			}
 		}
 	} else {
-		res = handle_available_semaphores();
-		if (res)
+		if (stm32mp2_pwr_handle_available_semaphores())
 			panic();
 	}
 
@@ -196,75 +195,55 @@ static TEE_Result apply_rif_config(bool is_tdcid)
 		  _PWR_NB_NS_RESOURCES;
 
 	/* Security and privilege RIF configuration */
-	io_clrsetbits32(pwr_d->base + _PWR_RPRIVCFGR, _PWR_R_PRIVCFGR_MASK,
+	io_clrsetbits32(pwr_d->base + _PWR_RPRIVCFGR, _PWR_R_PRIVCFGR_MASK &
+			pwr_d->conf_data->access_mask[0],
 			r_priv);
-	io_clrsetbits32(pwr_d->base + _PWR_RSECCFGR, _PWR_R_SECCFGR_MASK,
+	io_clrsetbits32(pwr_d->base + _PWR_RSECCFGR, _PWR_R_SECCFGR_MASK &
+			pwr_d->conf_data->access_mask[0],
 			r_sec);
-	io_clrsetbits32(pwr_d->base + _PWR_WIOPRIVCFGR, _PWR_WIO_PRIVCFGR_MASK,
+	io_clrsetbits32(pwr_d->base + _PWR_WIOPRIVCFGR, _PWR_WIO_PRIVCFGR_MASK &
+			pwr_d->conf_data->access_mask[0],
 			wio_priv);
-	io_clrsetbits32(pwr_d->base + _PWR_WIOSECCFGR, _PWR_WIO_SECCFGR_MASK,
+	io_clrsetbits32(pwr_d->base + _PWR_WIOSECCFGR, _PWR_WIO_SECCFGR_MASK &
+			pwr_d->conf_data->access_mask[0],
 			wio_sec);
 
-	if (!is_tdcid) {
-		res = TEE_SUCCESS;
-		goto out;
+	/* Check that RIF configs are applied as the developer intended */
+	assert((io_read32(pwr_d->base + _PWR_RPRIVCFGR) &
+		pwr_d->conf_data->access_mask[0]) == r_priv);
+	assert((io_read32(pwr_d->base + _PWR_WIOPRIVCFGR) &
+		(pwr_d->conf_data->access_mask[0] >>
+		 _PWR_NB_NS_RESOURCES)) == wio_priv);
+	assert((io_read32(pwr_d->base + _PWR_RSECCFGR) &
+		pwr_d->conf_data->access_mask[0]) == r_sec);
+	assert((io_read32(pwr_d->base + _PWR_WIOSECCFGR) &
+		(pwr_d->conf_data->access_mask[0] >>
+		 _PWR_NB_NS_RESOURCES)) == wio_sec);
+
+	if (is_tdcid) {
+		for (i = 0; i < _PWR_NB_RESOURCES; i++) {
+			if (!(BIT(i) & pwr_d->conf_data->access_mask[0]))
+				continue;
+
+			if (i < _PWR_NB_NS_RESOURCES) {
+				io_clrsetbits32(pwr_d->base + _PWR_R_CIDCFGR(i),
+						_PWR_CIDCFGR_R_CONF_MASK,
+						pwr_d->conf_data->cid_confs[i]);
+			} else {
+				wio_offset = i + 1 - _PWR_NB_NS_RESOURCES;
+				io_clrsetbits32(pwr_d->base +
+						_PWR_WIO_CIDCFGR(wio_offset),
+						_PWR_CIDCFGR_W_CONF_MASK,
+						pwr_d->conf_data->cid_confs[i]);
+			}
+		}
+
+		if (stm32mp2_pwr_handle_available_semaphores())
+			panic();
 	}
-
-	for (i = 0; i < _PWR_NB_RESOURCES; i++) {
-		if (!(BIT(i) & pwr_d->conf_data->access_mask[0]))
-			continue;
-
-		if (i < _PWR_NB_NS_RESOURCES) {
-			io_clrsetbits32(pwr_d->base + _PWR_R_CIDCFGR(i),
-					_PWR_CIDCFGR_R_CONF_MASK,
-					pwr_d->conf_data->cid_confs[i]);
-		} else {
-			wio_offset = i + 1 - _PWR_NB_NS_RESOURCES;
-			io_clrsetbits32(pwr_d->base +
-					_PWR_WIO_CIDCFGR(wio_offset),
-					_PWR_CIDCFGR_W_CONF_MASK,
-					pwr_d->conf_data->cid_confs[i]);
-		}
-	}
-
-	res = handle_available_semaphores();
-	if (res)
-		panic();
-
-out:
-	if (IS_ENABLED(CFG_TEE_CORE_DEBUG)) {
-		/* Check that RIF config are applied, panic otherwise */
-		if ((io_read32(pwr_d->base + _PWR_RPRIVCFGR) &
-		     pwr_d->conf_data->access_mask[0]) != r_priv) {
-			EMSG("pwr r resources priv conf is incorrect");
-			panic();
-		}
-
-		if ((io_read32(pwr_d->base + _PWR_WIOPRIVCFGR) &
-		     (pwr_d->conf_data->access_mask[0] >>
-		      _PWR_NB_NS_RESOURCES)) != wio_priv) {
-			EMSG("pwr wio resources priv conf is incorrect");
-			panic();
-		}
-
-		if ((io_read32(pwr_d->base + _PWR_RSECCFGR) &
-		     pwr_d->conf_data->access_mask[0]) != r_sec) {
-			EMSG("pwr r resources sec conf is incorrect");
-			panic();
-		}
-
-		if ((io_read32(pwr_d->base + _PWR_WIOSECCFGR) &
-		     (pwr_d->conf_data->access_mask[0] >>
-		      _PWR_NB_NS_RESOURCES)) != wio_sec) {
-			EMSG("pwr wio resources sec conf is incorrect");
-			panic();
-		}
-	}
-
-	return res;
 }
 
-static void parse_dt(const void *fdt, int node)
+static void stm32mp2_pwr_parse_dt(const void *fdt, int node)
 {
 	unsigned int i = 0;
 	int lenp = 0;
@@ -304,15 +283,14 @@ static void parse_dt(const void *fdt, int node)
 				    _PWR_NB_RESOURCES);
 }
 
-static void pm_resume(void)
+static void stm32mp2_pwr_pm_resume(void)
 {
-	if (apply_rif_config(true))
-		panic();
+	stm32mp2_pwr_apply_rif_config(true);
 }
 
-static void pm_suspend(void)
+static void stm32mp2_pwr_pm_suspend(void)
 {
-	unsigned int wio_offset = 0;
+	struct rif_conf_data *conf_data = pwr_d->conf_data;
 	uint32_t wio_priv = 0;
 	uint32_t wio_sec = 0;
 	uint32_t r_priv = 0;
@@ -320,56 +298,55 @@ static void pm_suspend(void)
 	size_t i = 0;
 
 	for (i = 0; i < _PWR_NB_RESOURCES; i++) {
+		unsigned int wio_offset = 0;
+		vaddr_t reg = 0;
+		uint32_t mask = 0;
+
 		if (i < _PWR_NB_NS_RESOURCES) {
-			pwr_d->conf_data->cid_confs[i] =
-				io_read32(pwr_d->base + _PWR_R_CIDCFGR(i)) &
-				_PWR_CIDCFGR_R_CONF_MASK;
+			reg = pwr_d->base + _PWR_R_CIDCFGR(i);
+			mask = _PWR_CIDCFGR_R_CONF_MASK;
 		} else {
 			wio_offset = i + 1 - _PWR_NB_NS_RESOURCES;
-			pwr_d->conf_data->cid_confs[i] =
-				io_read32(pwr_d->base +
-					  _PWR_WIO_CIDCFGR(wio_offset)) &
-				_PWR_CIDCFGR_W_CONF_MASK;
+			reg = pwr_d->base + _PWR_WIO_CIDCFGR(wio_offset);
+			mask = _PWR_CIDCFGR_W_CONF_MASK;
 		}
+
+		conf_data->cid_confs[i] = io_read32(reg) & mask;
 	}
 
 	r_priv = io_read32(pwr_d->base + _PWR_RPRIVCFGR) & _PWR_R_PRIVCFGR_MASK;
-	r_sec =  io_read32(pwr_d->base + _PWR_RSECCFGR) & _PWR_R_SECCFGR_MASK;
+	r_sec = io_read32(pwr_d->base + _PWR_RSECCFGR) & _PWR_R_SECCFGR_MASK;
 	wio_priv = io_read32(pwr_d->base + _PWR_WIOPRIVCFGR) &
 		   _PWR_WIO_PRIVCFGR_MASK;
 	wio_sec = io_read32(pwr_d->base + _PWR_WIOSECCFGR) &
 		  _PWR_WIO_SECCFGR_MASK;
 
-	pwr_d->conf_data->priv_conf[0] = r_priv |
-					 (wio_priv << _PWR_NB_NS_RESOURCES);
-	pwr_d->conf_data->sec_conf[0] = r_sec |
-					(wio_sec << _PWR_NB_NS_RESOURCES);
+	conf_data->priv_conf[0] = r_priv | (wio_priv << _PWR_NB_NS_RESOURCES);
+	conf_data->sec_conf[0] = r_sec | (wio_sec << _PWR_NB_NS_RESOURCES);
 
 	/*
 	 * The access mask is modified to restore the conf for all
 	 * resources.
 	 */
-	pwr_d->conf_data->access_mask[0] = GENMASK_32(_PWR_NB_RESOURCES - 1, 0);
+	conf_data->access_mask[0] = GENMASK_32(_PWR_NB_RESOURCES - 1, 0);
 }
 
 static TEE_Result
 stm32mp2_pwr_pm(enum pm_op op, unsigned int pm_hint,
 		const struct pm_callback_handle *pm_handle __unused)
 {
-	TEE_Result res = TEE_ERROR_GENERIC;
 	bool is_tdcid = false;
 
-	res = stm32_rifsc_check_tdcid(&is_tdcid);
-	if (res)
+	if (stm32_rifsc_check_tdcid(&is_tdcid))
 		panic();
 
 	if (!PM_HINT_IS_STATE(pm_hint, CONTEXT) || !is_tdcid)
 		return TEE_SUCCESS;
 
 	if (op == PM_OP_RESUME)
-		pm_resume();
+		stm32mp2_pwr_pm_resume();
 	else
-		pm_suspend();
+		stm32mp2_pwr_pm_suspend();
 
 	return TEE_SUCCESS;
 }
@@ -391,11 +368,9 @@ static TEE_Result stm32mp2_pwr_probe(const void *fdt, int node,
 	if (!pwr_d)
 		return TEE_ERROR_OUT_OF_MEMORY;
 
-	parse_dt(fdt, node);
+	stm32mp2_pwr_parse_dt(fdt, node);
 
-	res = apply_rif_config(is_tdcid);
-	if (res)
-		panic("Failed to apply rif_config");
+	stm32mp2_pwr_apply_rif_config(is_tdcid);
 
 	fdt_for_each_subnode(subnode, fdt, node) {
 		res = dt_driver_maybe_add_probe_node(fdt, subnode);
