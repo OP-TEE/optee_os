@@ -1308,7 +1308,7 @@ enum pkcs11_rc entry_ck_set_pin(struct pkcs11_client *client,
 
 	if (!(session->token->db_main->flags &
 	      PKCS11_CKFT_USER_PIN_INITIALIZED))
-		return PKCS11_CKR_GENERAL_ERROR;
+		return PKCS11_CKR_PIN_INCORRECT;
 
 	rc = check_user_pin(session, old_pin, old_pin_size);
 	if (rc)
