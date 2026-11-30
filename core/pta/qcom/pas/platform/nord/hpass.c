@@ -766,10 +766,6 @@ static const struct fw_rsc_devmem hpass2_mem_res[] = {
 		.da = 0x89B00000, .pa = 0x89B00000, .len = 0x400000, },
 };
 
-DEFINE_RESOURCE_TABLE(HPASS0, ARRAY_SIZE(hpass0_mem_res));
-DEFINE_RESOURCE_TABLE(HPASS1, ARRAY_SIZE(hpass1_mem_res));
-DEFINE_RESOURCE_TABLE(HPASS2, ARRAY_SIZE(hpass2_mem_res));
-
 /*
  * Shared boot routine. idx reproduces each instance's former
  * HPASS_EFUSE_Q6SS_EVB_SEL macro exactly, now passed in as a call-site
@@ -824,76 +820,25 @@ static TEE_Result hpass_fw_shutdown(struct qcom_pas_data *data)
 	return qcom_clock_pas_reset(data->clk_group);
 }
 
-static TEE_Result hpass0_get_resource_table(struct resource_table *rt,
-					    size_t *rt_size)
-{
-	const struct fw_rsc_hdr header = {
-		.type = RSC_DEVMEM,
-	};
-	static struct resource_table table = {
-		.ver = 1,
-		.num = HPASS0_NUM_MEM_RESOURCES,
-		.offset[HPASS0_NUM_MEM_RESOURCES - 1] = 0,
-	};
-
-	return get_mem_rsc(rt, rt_size, &table, &header,
-			   hpass0_mem_res,
-			   HPASS0_RESOURCE_TABLE_HEADER_SIZE,
-			   HPASS0_RESOURCE_TABLE_SIZE);
-}
-
-static TEE_Result hpass1_get_resource_table(struct resource_table *rt,
-					    size_t *rt_size)
-{
-	const struct fw_rsc_hdr header = {
-		.type = RSC_DEVMEM,
-	};
-	static struct resource_table table = {
-		.ver = 1,
-		.num = HPASS1_NUM_MEM_RESOURCES,
-		.offset[HPASS1_NUM_MEM_RESOURCES - 1] = 0,
-	};
-
-	return get_mem_rsc(rt, rt_size, &table, &header,
-			   hpass1_mem_res,
-			   HPASS1_RESOURCE_TABLE_HEADER_SIZE,
-			   HPASS1_RESOURCE_TABLE_SIZE);
-}
-
-static TEE_Result hpass2_get_resource_table(struct resource_table *rt,
-					    size_t *rt_size)
-{
-	const struct fw_rsc_hdr header = {
-		.type = RSC_DEVMEM,
-	};
-	static struct resource_table table = {
-		.ver = 1,
-		.num = HPASS2_NUM_MEM_RESOURCES,
-		.offset[HPASS2_NUM_MEM_RESOURCES - 1] = 0,
-	};
-
-	return get_mem_rsc(rt, rt_size, &table, &header,
-			   hpass2_mem_res,
-			   HPASS2_RESOURCE_TABLE_HEADER_SIZE,
-			   HPASS2_RESOURCE_TABLE_SIZE);
-}
-
 const struct qcom_pas_ops hpass0_ops = {
 	.fw_start = hpass0_fw_start,
 	.fw_shutdown = hpass_fw_shutdown,
-	.get_resource_table = hpass0_get_resource_table,
+	.devmem = hpass0_mem_res,
+	.devmem_num = ARRAY_SIZE(hpass0_mem_res),
 };
 
 const struct qcom_pas_ops hpass1_ops = {
 	.fw_start = hpass1_fw_start,
 	.fw_shutdown = hpass_fw_shutdown,
-	.get_resource_table = hpass1_get_resource_table,
+	.devmem = hpass1_mem_res,
+	.devmem_num = ARRAY_SIZE(hpass1_mem_res),
 };
 
 const struct qcom_pas_ops hpass2_ops = {
 	.fw_start = hpass2_fw_start,
 	.fw_shutdown = hpass_fw_shutdown,
-	.get_resource_table = hpass2_get_resource_table,
+	.devmem = hpass2_mem_res,
+	.devmem_num = ARRAY_SIZE(hpass2_mem_res),
 };
 
 /*
