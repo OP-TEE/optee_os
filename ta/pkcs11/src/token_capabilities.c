@@ -409,13 +409,15 @@ void pkcs11_mechanism_supported_key_sizes(uint32_t proc_id,
 	case PKCS11_CKM_ECDSA_SHA384:
 	case PKCS11_CKM_ECDSA_SHA512:
 	case PKCS11_CKM_ECDH1_DERIVE:
-		*min_key_size = 160;	/* in bits */
-		*max_key_size = 521;	/* in bits */
+		/* Field size in bits: P-192 to P-521 */
+		*min_key_size = 192;
+		*max_key_size = 521;
 		break;
 	case PKCS11_CKM_EC_EDWARDS_KEY_PAIR_GEN:
 	case PKCS11_CKM_EDDSA:
-		*min_key_size = 256;	/* in bits */
-		*max_key_size = 448;	/* in bits */
+		/* Field size in bits, 255 or 448: only Ed25519 supported */
+		*min_key_size = 255;
+		*max_key_size = 255;
 		break;
 	case PKCS11_CKM_RSA_PKCS_KEY_PAIR_GEN:
 	case PKCS11_CKM_RSA_PKCS:
