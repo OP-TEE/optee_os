@@ -1688,7 +1688,7 @@ TEE_Result TEE_MACCompareFinal(TEE_OperationHandle operation,
 		goto out;
 	}
 
-	__utee_check_inbuf_annotation(mac, macLen);
+	__utee_check_inbuf_size_annotation(mac, macLen);
 	if (consttime_memcmp(mac, computed_mac, computed_mac_size) != 0) {
 		res = TEE_ERROR_MAC_INVALID;
 		goto out;

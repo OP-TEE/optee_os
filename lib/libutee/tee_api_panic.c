@@ -105,7 +105,7 @@ void __utee_check_in_annotation(const void *buf, size_t len)
 	check_res("[in]", check_access(ACCESS_R, (void *)buf, len));
 }
 
-void __utee_check_inbuf_annotation(const void *buf, size_t len)
+void __utee_check_inbuf_size_annotation(const void *buf, size_t len)
 {
 	check_res("[inbuf]",
 		  check_access(ACCESS_R_ANY, (void *)buf, len));

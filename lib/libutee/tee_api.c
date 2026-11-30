@@ -612,7 +612,7 @@ void TEE_MemMove(void *dest, const void *src, size_t size)
 {
 	if (IS_ENABLED(CFG_TEE_TA_MALLOC_DEBUG)) {
 		__utee_check_outbuf_size_annotation(dest, size);
-		__utee_check_inbuf_annotation(src, size);
+		__utee_check_inbuf_size_annotation(src, size);
 	} else if (IS_ENABLED(CFG_TA_STRICT_ANNOTATION_CHECKS) &&
 		   check_mem_access_rights_params(TEE_MEMORY_ACCESS_WRITE |
 						  TEE_MEMORY_ACCESS_ANY_OWNER,
@@ -627,7 +627,7 @@ void __GP11_TEE_MemMove(void *dest, const void *src, uint32_t size)
 	/* GP 1.1 requires read and write access to dest. */
 	if (IS_ENABLED(CFG_TEE_TA_MALLOC_DEBUG)) {
 		__utee_check_inoutbuf_size_annotation(dest, size);
-		__utee_check_inbuf_annotation(src, size);
+		__utee_check_inbuf_size_annotation(src, size);
 	} else if (IS_ENABLED(CFG_TA_STRICT_ANNOTATION_CHECKS) &&
 		   check_mem_access_rights_params(TEE_MEMORY_ACCESS_READ |
 						  TEE_MEMORY_ACCESS_WRITE |
@@ -642,8 +642,8 @@ int32_t TEE_MemCompare(const void *buffer1, const void *buffer2, size_t size)
 {
 	/* All TA memrefs allow reads, so the local check is redundant. */
 	if (IS_ENABLED(CFG_TEE_TA_MALLOC_DEBUG)) {
-		__utee_check_inbuf_annotation(buffer1, size);
-		__utee_check_inbuf_annotation(buffer2, size);
+		__utee_check_inbuf_size_annotation(buffer1, size);
+		__utee_check_inbuf_size_annotation(buffer2, size);
 	}
 	return consttime_memcmp(buffer1, buffer2, size);
 }
