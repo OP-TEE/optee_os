@@ -1239,11 +1239,6 @@ static const struct fw_rsc_devmem nspss3_mem_res[] = {
 		.da = 0x89B00000, .pa = 0x89B00000, .len = 0x400000, },
 };
 
-DEFINE_RESOURCE_TABLE(NSPSS0, ARRAY_SIZE(nspss0_mem_res));
-DEFINE_RESOURCE_TABLE(NSPSS1, ARRAY_SIZE(nspss1_mem_res));
-DEFINE_RESOURCE_TABLE(NSPSS2, ARRAY_SIZE(nspss2_mem_res));
-DEFINE_RESOURCE_TABLE(NSPSS3, ARRAY_SIZE(nspss3_mem_res));
-
 /*
  * Program the firmware boot address only. Boot params (DTB) are programmed
  * separately by the DTB companion's own fw_start below, mirroring the TZ
@@ -1317,100 +1312,32 @@ static TEE_Result nspss_dtb_fw_shutdown(struct qcom_pas_data *data __unused)
 	return TEE_SUCCESS;
 }
 
-static TEE_Result nspss0_get_resource_table(struct resource_table *rt,
-					    size_t *rt_size)
-{
-	const struct fw_rsc_hdr header = {
-		.type = RSC_DEVMEM,
-	};
-	static struct resource_table table = {
-		.ver = 1,
-		.num = NSPSS0_NUM_MEM_RESOURCES,
-		.offset[NSPSS0_NUM_MEM_RESOURCES - 1] = 0,
-	};
-
-	return get_mem_rsc(rt, rt_size, &table, &header,
-			   nspss0_mem_res,
-			   NSPSS0_RESOURCE_TABLE_HEADER_SIZE,
-			   NSPSS0_RESOURCE_TABLE_SIZE);
-}
-
-static TEE_Result nspss1_get_resource_table(struct resource_table *rt,
-					    size_t *rt_size)
-{
-	const struct fw_rsc_hdr header = {
-		.type = RSC_DEVMEM,
-	};
-	static struct resource_table table = {
-		.ver = 1,
-		.num = NSPSS1_NUM_MEM_RESOURCES,
-		.offset[NSPSS1_NUM_MEM_RESOURCES - 1] = 0,
-	};
-
-	return get_mem_rsc(rt, rt_size, &table, &header,
-			   nspss1_mem_res,
-			   NSPSS1_RESOURCE_TABLE_HEADER_SIZE,
-			   NSPSS1_RESOURCE_TABLE_SIZE);
-}
-
-static TEE_Result nspss2_get_resource_table(struct resource_table *rt,
-					    size_t *rt_size)
-{
-	const struct fw_rsc_hdr header = {
-		.type = RSC_DEVMEM,
-	};
-	static struct resource_table table = {
-		.ver = 1,
-		.num = NSPSS2_NUM_MEM_RESOURCES,
-		.offset[NSPSS2_NUM_MEM_RESOURCES - 1] = 0,
-	};
-
-	return get_mem_rsc(rt, rt_size, &table, &header,
-			   nspss2_mem_res,
-			   NSPSS2_RESOURCE_TABLE_HEADER_SIZE,
-			   NSPSS2_RESOURCE_TABLE_SIZE);
-}
-
-static TEE_Result nspss3_get_resource_table(struct resource_table *rt,
-					    size_t *rt_size)
-{
-	const struct fw_rsc_hdr header = {
-		.type = RSC_DEVMEM,
-	};
-	static struct resource_table table = {
-		.ver = 1,
-		.num = NSPSS3_NUM_MEM_RESOURCES,
-		.offset[NSPSS3_NUM_MEM_RESOURCES - 1] = 0,
-	};
-
-	return get_mem_rsc(rt, rt_size, &table, &header,
-			   nspss3_mem_res,
-			   NSPSS3_RESOURCE_TABLE_HEADER_SIZE,
-			   NSPSS3_RESOURCE_TABLE_SIZE);
-}
-
 const struct qcom_pas_ops nspss0_ops = {
 	.fw_start = nspss_fw_start,
 	.fw_shutdown = nspss_fw_shutdown,
-	.get_resource_table = nspss0_get_resource_table,
+	.devmem = nspss0_mem_res,
+	.devmem_num = ARRAY_SIZE(nspss0_mem_res),
 };
 
 const struct qcom_pas_ops nspss1_ops = {
 	.fw_start = nspss_fw_start,
 	.fw_shutdown = nspss_fw_shutdown,
-	.get_resource_table = nspss1_get_resource_table,
+	.devmem = nspss1_mem_res,
+	.devmem_num = ARRAY_SIZE(nspss1_mem_res),
 };
 
 const struct qcom_pas_ops nspss2_ops = {
 	.fw_start = nspss_fw_start,
 	.fw_shutdown = nspss_fw_shutdown,
-	.get_resource_table = nspss2_get_resource_table,
+	.devmem = nspss2_mem_res,
+	.devmem_num = ARRAY_SIZE(nspss2_mem_res),
 };
 
 const struct qcom_pas_ops nspss3_ops = {
 	.fw_start = nspss_fw_start,
 	.fw_shutdown = nspss_fw_shutdown,
-	.get_resource_table = nspss3_get_resource_table,
+	.devmem = nspss3_mem_res,
+	.devmem_num = ARRAY_SIZE(nspss3_mem_res),
 };
 
 const struct qcom_pas_ops nspss0_dtb_ops = {
