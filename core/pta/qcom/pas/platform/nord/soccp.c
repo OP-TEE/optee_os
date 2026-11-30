@@ -131,29 +131,9 @@ static const struct fw_rsc_devmem soccp_mem_res[] = {
 		.da = 0xf6c00000, .pa = 0x89f00000, .len = 0x200000, },
 };
 
-
-DEFINE_RESOURCE_TABLE(SOCCP, ARRAY_SIZE(soccp_mem_res));
-
-static TEE_Result soccp_get_resource_table(struct resource_table *rt,
-		size_t *rt_size)
-{
-	const struct fw_rsc_hdr header = {
-		.type = RSC_DEVMEM,
-	};
-	static struct resource_table table = {
-		.ver = 1,
-		.num = SOCCP_NUM_MEM_RESOURCES,
-		.offset[SOCCP_NUM_MEM_RESOURCES - 1] = 0,
-	};
-
-	return get_mem_rsc(rt, rt_size, &table, &header,
-			soccp_mem_res,
-			SOCCP_RESOURCE_TABLE_HEADER_SIZE,
-			SOCCP_RESOURCE_TABLE_SIZE);
-}
-
 const struct qcom_pas_ops soccp_ops = {
 	.fw_start = soccp_fw_start,
 	.fw_shutdown = soccp_fw_shutdown,
-	.get_resource_table = soccp_get_resource_table,
+	.devmem = soccp_mem_res,
+	.devmem_num = ARRAY_SIZE(soccp_mem_res),
 };
