@@ -1004,6 +1004,12 @@ ffa_handle_sp_direct_req(struct thread_smc_1_2_regs *args,
 
 	if (lsp) {
 		lsp->direct_req(args, caller_sp);
+
+		/* Return the LSP response to the requesting SP. */
+		res = sp_enter(args, caller_sp);
+		if (res)
+			ffa_set_error(args, FFA_ABORTED);
+
 		return caller_sp;
 	}
 
