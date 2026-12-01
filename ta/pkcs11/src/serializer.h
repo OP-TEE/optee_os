@@ -135,6 +135,7 @@ enum pkcs11_rc serialargs_get_session_from_handle(struct serialargs *args,
  * Returns PKCS11_CKR_OK on success or an error code from enum pkcs11_rc on
  * failure.
  */
-enum pkcs11_rc serialize(char **bstart, size_t *blen, void *data, size_t len);
+enum pkcs11_rc serialize(char **bstart, size_t *blen, const void *data,
+			 size_t len);
 
 #endif /*PKCS11_TA_SERIALIZER_H*/

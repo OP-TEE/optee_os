@@ -28,7 +28,7 @@ enum pkcs11_rc init_attributes_head(struct obj_attrs **head)
 }
 
 enum pkcs11_rc add_attribute(struct obj_attrs **head, uint32_t attribute,
-			     void *data, size_t size)
+			     const void *data, size_t size)
 {
 	size_t buf_len = sizeof(struct obj_attrs) + (*head)->attrs_size;
 	char **bstart = (void *)head;
