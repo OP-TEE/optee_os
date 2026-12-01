@@ -1177,6 +1177,10 @@ static TEE_Result dt_get_gic_chip_cb(struct dt_pargs *arg, void *priv_data,
 
 static TEE_Result gic_probe(const void *fdt, int offs, const void *cd __unused)
 {
+	/* Only a node that is an interrupt controller can provide interrupts */
+	if (!fdt_getprop(fdt, offs, "interrupt-controller", NULL))
+		return TEE_SUCCESS;
+
 	if (interrupt_register_provider(fdt, offs, dt_get_gic_chip_cb,
 					&gic_data.chip))
 		panic();
