@@ -135,7 +135,7 @@ void stm32_rif_parse_cfg(uint32_t rif_conf,
  *
  * @risup_id:	ID of the RISUP to verify
  *
- * Returns True if CID filtering is enabled in case of success.
+ * Returns True if CID filtering is enabled
  * Returns False if CID filtering is disabled
  */
 bool stm32_rifsc_cid_is_enabled(unsigned int risup_id);

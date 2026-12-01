@@ -731,7 +731,7 @@ static TEE_Result stm32_risal_setup(struct rifsc_platdata *pdata)
 }
 #endif /* CFG_STM32MP25 */
 
-bool stm32_rifsc_cid_is_enabled(unsigned int  rifc_id)
+bool stm32_rifsc_cid_is_enabled(unsigned int rifc_id)
 {
 	struct io_pa_va rifsc_addr = { .pa = RIFSC_BASE };
 	vaddr_t rifsc_base = io_pa_or_va(&rifsc_addr, 1);
@@ -745,7 +745,7 @@ bool stm32_rifsc_cid_is_enabled(unsigned int  rifc_id)
 	return (cidcfgr & _CIDCFGR_CFEN) == _CIDCFGR_CFEN;
 }
 
-void stm32_rifsc_cid_enable(unsigned int  rifc_id)
+void stm32_rifsc_cid_enable(unsigned int rifc_id)
 {
 	struct io_pa_va rifsc_addr = { .pa = RIFSC_BASE };
 	vaddr_t rifsc_base = io_pa_or_va(&rifsc_addr, 1);
@@ -756,7 +756,7 @@ void stm32_rifsc_cid_enable(unsigned int  rifc_id)
 				 _OFFSET_PERX_CIDCFGR * rifc_id, _CIDCFGR_CFEN);
 }
 
-void stm32_rifsc_cid_disable(unsigned int  rifc_id)
+void stm32_rifsc_cid_disable(unsigned int rifc_id)
 {
 	struct io_pa_va rifsc_addr = { .pa = RIFSC_BASE };
 	vaddr_t rifsc_base = io_pa_or_va(&rifsc_addr, 1);
