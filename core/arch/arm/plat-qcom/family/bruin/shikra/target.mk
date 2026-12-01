@@ -25,6 +25,13 @@ endif
 
 ifneq ($(filter y,$(CFG_QCOM_QFPROM_FUSEPROV) $(CFG_QCOM_FUSE_PTA)),)
 $(call force,CFG_QCOM_QFPROM,y)
+$(call force,CFG_QCOM_QFPROM_ARB_MRC,y)
+
+# OEM-provisioned multi-root-certificate bitmasks (bit N = root cert N).
+# Zero masks provision nothing, but a root already activated is still
+# locked on every boot.
+CFG_QCOM_MRC_ACTIVATION_BITMASK ?= 0
+CFG_QCOM_MRC_REVOCATION_BITMASK ?= 0
 endif
 
 $(call force,CFG_QCOM_CSRNG,y)
