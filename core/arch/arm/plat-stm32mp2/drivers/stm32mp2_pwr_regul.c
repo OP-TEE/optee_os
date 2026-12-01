@@ -8,6 +8,7 @@
 #include <drivers/regulator.h>
 #include <drivers/stm32mp2_pwr.h>
 #include <drivers/stm32_rif.h>
+#include <drivers/stm32_shared_io.h>
 #include <dt-bindings/firewall/stm32mp25-rifsc.h>
 #include <io.h>
 #include <kernel/delay.h>
@@ -81,12 +82,25 @@
  * @ready_mask: Bitmask of regulator enable status bit in PWR IOMEM register
  * @valid_mask: Bitmask of regulator valid state bit in PWR IOMEM register
  * @vrsel_mask: Bitmask of reference voltage switch in PWR IOMEM register
- * @comp_idx: Index on compensation cell in SYSCFG IO domain
+ * @comp_idx: Index of compensation cell in SYSCFG IO domain
  * @suspend_uv: Supply voltage level at PM suspend time to be restored at resume
  * @suspend_state: Supply state at PM suspend time to be restored at resume
  * @is_an_iod: True if regulator relates to an IO domain, else false
- * @keep_monitor_on: Never turn of the voltage monitor
+ *	An IO domain is a power switch, meaning that
+ *	its output voltage follows its power supply voltage
+ *	and the IOs have an IO compensation cell
+ * @keep_monitor_on: Never turn off the voltage monitor
  * @has_clamp: Handle clamp workaround
+ *	The VDDA regulator implements a workaround to reduce power consumption
+ *	that occurs when the regulator is disabled but its supply is still
+ *	present. In this case, activating the monitor also activates a clamping
+ *	mechanism.
+ * @rifsc_cid: ID of the RIFSC filtering to disable when accessing
+ *	the register
+ * @iocomp_fixed: True if the IO compensation cell uses fixed codes instead of
+ *	the codes it computes on its own
+ * @iocomp_code: Fixed IO compensation codes to apply, indexed by IOCOMP_CODE_*
+ *	values. Only used when iocomp_fixed is true
  */
 struct pwr_regul {
 	uint32_t enable_reg;
@@ -97,28 +111,10 @@ struct pwr_regul {
 	enum syscfg_io_ids comp_idx;
 	int suspend_uv;
 	bool suspend_state;
-	/*
-	 * An IO domain is a power switch, meaning that
-	 * its output voltage follows its power supply voltage
-	 * and the IOs have IO compensation cell
-	 */
 	bool is_an_iod;
-
 	bool keep_monitor_on;
-	/*
-	 * Has_clamp: The VDDA regulator implements a workaround
-	 * to reduce power consumption that occurs when the regulator
-	 * is disabled but its supply is still present.
-	 * In this case, activating the monitor also activates a clamping
-	 * mechanism.
-	 */
 	bool has_clamp;
-	/*
-	 * rifsc_filtering_id is used to disable filtering when
-	 * accessing to the register
-	 */
-	uint8_t rifsc_filtering_id;
-	/* IO compensation codes */
+	uint8_t rifsc_cid;
 	bool iocomp_fixed;
 	uint32_t iocomp_code[IOCOMP_CODE_MAX];
 };
@@ -126,49 +122,48 @@ struct pwr_regul {
 static TEE_Result stm32mp2_pwr_regul_enable_regul(struct pwr_regul *pwr_regu)
 {
 	uintptr_t reg = stm32_pwr_base() + pwr_regu->enable_reg;
-	uint64_t to = 0;
+	uint32_t value = 0;
 	bool cid_enabled = false;
 
 	if (!pwr_regu->enable_mask)
 		return TEE_SUCCESS;
 
-	if (pwr_regu->rifsc_filtering_id)
-		cid_enabled =
-			stm32_rifsc_cid_is_enabled
-				(pwr_regu->rifsc_filtering_id);
+	if (pwr_regu->rifsc_cid)
+		cid_enabled = stm32_rifsc_cid_is_enabled(pwr_regu->rifsc_cid);
 
 	if (cid_enabled)
-		stm32_rifsc_cid_disable(pwr_regu->rifsc_filtering_id);
+		stm32_rifsc_cid_disable(pwr_regu->rifsc_cid);
 
-	io_setbits32(reg, pwr_regu->enable_mask);
+	io_setbits32_stm32shregs(reg, pwr_regu->enable_mask);
 
 	/* Wait for vddgpu to enable as stated in the reference manual */
 	if (pwr_regu->keep_monitor_on)
 		udelay(DELAY_100US);
 
-	to = timeout_init_us(TIMEOUT_US_10MS);
-	while (!timeout_elapsed(to))
-		if (io_read32(reg) & pwr_regu->ready_mask)
-			break;
+	if (IO_READ32_POLL_TIMEOUT(reg, value, value & pwr_regu->ready_mask,
+				   0, TIMEOUT_US_10MS)) {
+		io_clrbits32_stm32shregs(reg, pwr_regu->valid_mask);
 
-	if (!(io_read32(reg) & pwr_regu->ready_mask)) {
-		io_clrbits32(reg, pwr_regu->enable_mask);
+		if (!pwr_regu->has_clamp)
+			io_clrbits32_stm32shregs(reg, pwr_regu->enable_mask);
+
 		if (cid_enabled)
-			stm32_rifsc_cid_enable(pwr_regu->rifsc_filtering_id);
-		return TEE_ERROR_GENERIC;
+			stm32_rifsc_cid_enable(pwr_regu->rifsc_cid);
+
+		return TEE_ERROR_TIMEOUT;
 	}
 
-	io_setbits32(reg, pwr_regu->valid_mask);
+	io_setbits32_stm32shregs(reg, pwr_regu->valid_mask);
 
 	/*
 	 * Disable voltage monitor to reduce consumption.
 	 * Not for GPU or for clamp workaround
 	 */
 	if (!(pwr_regu->keep_monitor_on || pwr_regu->has_clamp))
-		io_clrbits32(reg, pwr_regu->enable_mask);
+		io_clrbits32_stm32shregs(reg, pwr_regu->enable_mask);
 
 	if (cid_enabled)
-		stm32_rifsc_cid_enable(pwr_regu->rifsc_filtering_id);
+		stm32_rifsc_cid_enable(pwr_regu->rifsc_cid);
 
 	return TEE_SUCCESS;
 }
@@ -178,28 +173,28 @@ static void stm32mp2_pwr_regul_disable_regul(struct pwr_regul *pwr_regu)
 	uintptr_t reg = stm32_pwr_base() + pwr_regu->enable_reg;
 	bool cid_enabled = false;
 
-	if (pwr_regu->enable_mask) {
-		if (pwr_regu->rifsc_filtering_id)
-			cid_enabled =
-				stm32_rifsc_cid_is_enabled
-					(pwr_regu->rifsc_filtering_id);
+	/* Ignore requests on always on regulators */
+	if (!pwr_regu->enable_mask)
+		return;
 
-		if (cid_enabled)
-			stm32_rifsc_cid_disable(pwr_regu->rifsc_filtering_id);
-
-		/* Make sure the previous operations are visible */
-		dsb();
-
-		io_clrbits32(reg, pwr_regu->valid_mask);
-
-		if (pwr_regu->has_clamp)
-			io_setbits32(reg, pwr_regu->enable_mask);
-		else
-			io_clrbits32(reg, pwr_regu->enable_mask);
-	}
+	if (pwr_regu->rifsc_cid)
+		cid_enabled = stm32_rifsc_cid_is_enabled(pwr_regu->rifsc_cid);
 
 	if (cid_enabled)
-		stm32_rifsc_cid_enable(pwr_regu->rifsc_filtering_id);
+		stm32_rifsc_cid_disable(pwr_regu->rifsc_cid);
+
+	/* Make sure the previous operations are visible */
+	dsb();
+
+	io_clrbits32_stm32shregs(reg, pwr_regu->valid_mask);
+
+	if (pwr_regu->has_clamp)
+		io_setbits32_stm32shregs(reg, pwr_regu->enable_mask);
+	else
+		io_clrbits32_stm32shregs(reg, pwr_regu->enable_mask);
+
+	if (cid_enabled)
+		stm32_rifsc_cid_enable(pwr_regu->rifsc_cid);
 }
 
 static TEE_Result stm32mp2_pwr_regul_set_state(struct regulator *regulator,
@@ -224,11 +219,8 @@ static TEE_Result stm32mp2_pwr_regul_set_state(struct regulator *regulator,
 			}
 		}
 	} else {
-		if (pwr_regu->is_an_iod && !pwr_regu->iocomp_fixed) {
-			res = stm32mp25_syscfg_disable_iocomp(iod_idx);
-			if (res)
-				return res;
-		}
+		if (pwr_regu->is_an_iod && !pwr_regu->iocomp_fixed)
+			stm32mp25_syscfg_disable_iocomp(iod_idx);
 
 		stm32mp2_pwr_regul_disable_regul(pwr_regu);
 	}
@@ -252,29 +244,27 @@ static TEE_Result stm32mp2_pwr_regul_get_state(struct regulator *regulator,
 	return TEE_SUCCESS;
 }
 
-static TEE_Result stm32mp2_pwr_regul_set_low_volt(struct regulator *regulator,
-						  bool state)
+static void stm32mp2_pwr_regul_set_low_volt(struct regulator *regulator,
+					    bool state)
 {
 	struct pwr_regul *pwr_regu = regulator->priv;
 	uintptr_t reg = stm32_pwr_base() + pwr_regu->enable_reg;
 
-	if (pwr_regu->vrsel_mask) {
-		FMSG("%s: set speed=%u", regulator_name(regulator), state);
+	if (!pwr_regu->vrsel_mask)
+		return;
 
-		if (state) {
-			io_setbits32(reg, pwr_regu->vrsel_mask);
+	FMSG("%s: set speed=%u", regulator_name(regulator), state);
 
-			if (!(io_read32(reg) & pwr_regu->vrsel_mask)) {
-				EMSG("%s: set VRSEL failed",
-				     regulator_name(regulator));
-				panic();
-			}
-		} else {
-			io_clrbits32(reg, pwr_regu->vrsel_mask);
+	if (state) {
+		io_setbits32_stm32shregs(reg, pwr_regu->vrsel_mask);
+
+		if (!(io_read32(reg) & pwr_regu->vrsel_mask)) {
+			EMSG("%s: set VRSEL failed", regulator_name(regulator));
+			panic();
 		}
+	} else {
+		io_clrbits32_stm32shregs(reg, pwr_regu->vrsel_mask);
 	}
-
-	return TEE_SUCCESS;
 }
 
 static TEE_Result stm32mp2_pwr_regul_get_voltage(struct regulator *regulator,
@@ -308,11 +298,8 @@ static TEE_Result stm32mp2_pwr_regul_set_voltage(struct regulator *regulator,
 	}
 
 	/* Set IO to high voltage */
-	if (level_uv >= IO_VOLTAGE_THRESHOLD_UV) {
-		res = stm32mp2_pwr_regul_set_low_volt(regulator, false);
-		if (res)
-			return res;
-	}
+	if (level_uv >= IO_VOLTAGE_THRESHOLD_UV)
+		stm32mp2_pwr_regul_set_low_volt(regulator, false);
 
 	/* Forward set voltage request to the power supply */
 	result = regulator_set_voltage(regulator->supply, level_uv);
@@ -323,11 +310,8 @@ static TEE_Result stm32mp2_pwr_regul_set_voltage(struct regulator *regulator,
 		level_uv = regulator_get_voltage(regulator->supply);
 	}
 
-	if (level_uv < IO_VOLTAGE_THRESHOLD_UV) {
-		res = stm32mp2_pwr_regul_set_low_volt(regulator, true);
-		if (res)
-			return res;
-	}
+	if (level_uv < IO_VOLTAGE_THRESHOLD_UV)
+		stm32mp2_pwr_regul_set_low_volt(regulator, true);
 
 	/* De-isolate IOs and enable IOs compensation */
 	if (is_enabled) {
@@ -353,16 +337,67 @@ stm32mp2_pwr_regul_supported_voltages(struct regulator *regulator,
 
 /*
  * suspend - resume operations:
- * To protect the IOs, disable low voltage mode before entering suspend
- * resume restore the previous configuration.
+ * To protect the IOs, disable low voltage mode before entering suspend.
+ * Resume restores the previous configuration.
  */
+static TEE_Result
+stm32mp2_pwr_regul_regu_pm_suspend(struct regulator *regulator)
+{
+	struct pwr_regul *pwr_regu = regulator->priv;
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	FMSG("%s: suspend", regulator_name(regulator));
+
+	res = stm32mp2_pwr_regul_get_state(regulator,
+					   &pwr_regu->suspend_state);
+	if (res)
+		return res;
+
+	if (pwr_regu->is_an_iod) {
+		res = stm32mp2_pwr_regul_get_voltage(regulator,
+						     &pwr_regu->suspend_uv);
+		if (res)
+			return res;
+
+		/* Disable low voltage mode to protect IOs */
+		stm32mp2_pwr_regul_set_low_volt(regulator, false);
+
+		if (!pwr_regu->iocomp_fixed)
+			stm32mp25_syscfg_disable_iocomp(pwr_regu->comp_idx);
+	}
+
+	return TEE_SUCCESS;
+}
+
+static TEE_Result
+stm32mp2_pwr_regul_regu_pm_resume(struct regulator *regulator)
+{
+	struct pwr_regul *pwr_regu = regulator->priv;
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	FMSG("%s: resume", regulator_name(regulator));
+
+	if (pwr_regu->is_an_iod) {
+		if (pwr_regu->iocomp_fixed)
+			stm32mp25_syscfg_fixed_iocomp(pwr_regu->comp_idx,
+						      pwr_regu->iocomp_code[0],
+						      pwr_regu->iocomp_code[1]);
+
+		res = stm32mp2_pwr_regul_set_voltage(regulator,
+						     pwr_regu->suspend_uv);
+		if (res)
+			return res;
+	}
+
+	return stm32mp2_pwr_regul_set_state(regulator,
+					    pwr_regu->suspend_state);
+}
+
 static TEE_Result
 stm32mp2_pwr_regul_regu_pm(enum pm_op op, unsigned int pm_hint,
 			   const struct pm_callback_handle *hdl)
 {
 	struct regulator *regulator = hdl->handle;
-	struct pwr_regul *pwr_regu = regulator->priv;
-	TEE_Result res = TEE_ERROR_GENERIC;
 	unsigned int pwrlvl = PM_HINT_PLATFORM_STATE(pm_hint);
 
 	assert(op == PM_OP_SUSPEND || op == PM_OP_RESUME);
@@ -371,57 +406,10 @@ stm32mp2_pwr_regul_regu_pm(enum pm_op op, unsigned int pm_hint,
 	if (pwrlvl < PM_D1_LPLV_LEVEL)
 		return TEE_SUCCESS;
 
-	if (op == PM_OP_SUSPEND) {
-		FMSG("%s: suspend", regulator_name(regulator));
-
-		res = stm32mp2_pwr_regul_get_state(regulator,
-						   &pwr_regu->suspend_state);
-		if (res)
-			return res;
-
-		if (pwr_regu->is_an_iod) {
-			size_t iod_idx = pwr_regu->comp_idx;
-
-			res = stm32mp2_pwr_regul_get_voltage
-				(regulator, &pwr_regu->suspend_uv);
-			if (res)
-				return res;
-
-			/* Disable low voltage mode to protect IOs */
-			res = stm32mp2_pwr_regul_set_low_volt(regulator, false);
-			if (res)
-				return res;
-
-			if (!pwr_regu->iocomp_fixed) {
-				res = stm32mp25_syscfg_disable_iocomp(iod_idx);
-				if (res)
-					return res;
-			}
-		}
-	} else {
-		FMSG("%s: resume", regulator_name(regulator));
-
-		if (pwr_regu->is_an_iod) {
-			if (pwr_regu->iocomp_fixed) {
-				stm32mp25_syscfg_fixed_iocomp
-					(pwr_regu->comp_idx,
-					 pwr_regu->iocomp_code[0],
-					 pwr_regu->iocomp_code[1]);
-			}
-
-			res = stm32mp2_pwr_regul_set_voltage
-				(regulator, pwr_regu->suspend_uv);
-			if (res)
-				return res;
-		}
-
-		res = stm32mp2_pwr_regul_set_state(regulator,
-						   pwr_regu->suspend_state);
-		if (res)
-			return res;
-	}
-
-	return TEE_SUCCESS;
+	if (op == PM_OP_SUSPEND)
+		return stm32mp2_pwr_regul_regu_pm_suspend(regulator);
+	else
+		return stm32mp2_pwr_regul_regu_pm_resume(regulator);
 }
 
 static TEE_Result
@@ -446,17 +434,14 @@ stm32mp2_pwr_regul_supplied_init(struct regulator *regulator,
 		if (res)
 			return res;
 
-		if (level_uv < IO_VOLTAGE_THRESHOLD_UV) {
-			res = stm32mp2_pwr_regul_set_low_volt(regulator, true);
-			if (res)
-				return res;
-		}
+		if (level_uv < IO_VOLTAGE_THRESHOLD_UV)
+			stm32mp2_pwr_regul_set_low_volt(regulator, true);
 	}
 
 	if (pwr_regu->has_clamp) {
 		uintptr_t reg = stm32_pwr_base() + pwr_regu->enable_reg;
 
-		io_setbits32(reg, pwr_regu->enable_mask);
+		io_setbits32_stm32shregs(reg, pwr_regu->enable_mask);
 	}
 
 	register_pm_driver_cb(stm32mp2_pwr_regul_regu_pm, regulator,
@@ -567,7 +552,7 @@ static struct pwr_regul pwr_regulators[PWR_REGU_COUNT] = {
 		.ready_mask = PWR_CR12_VDDGPURDY,
 		.valid_mask = PWR_CR12_GPUSV,
 		.keep_monitor_on = true,
-		.rifsc_filtering_id = STM32MP25_RIFSC_GPU_ID,
+		.rifsc_cid = STM32MP25_RIFSC_GPU_ID,
 	 },
 #endif
 };
@@ -637,7 +622,7 @@ stm32mp2_pwr_regul_regulator_probe(const void *fdt, int node,
 
 	pwr_regu = desc->priv;
 	if (pwr_regu->is_an_iod) {
-		int ret;
+		int ret = TEE_ERROR_GENERIC;
 
 		ret = fdt_read_uint32_array(fdt, node, "st,iocomp",
 					    pwr_regu->iocomp_code,
