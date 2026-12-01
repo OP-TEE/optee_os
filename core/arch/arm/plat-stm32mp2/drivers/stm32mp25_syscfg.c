@@ -57,7 +57,7 @@ struct io_pa_va syscfg_base[SYSCON_NB_BANKS] = {
 /*
  * SYSCFG IO compensation register offsets (base relative)
  */
-static uint32_t syscfg_cccr_offset[SYSFG_NB_IO_ID] = {
+static const uint32_t syscfg_cccr_offset[SYSFG_NB_IO_ID] = {
 	[SYSFG_VDDIO1_ID] = SYSCON_ID(SYSCON_SYSCFG, 0x4020U),
 	[SYSFG_VDDIO2_ID] = SYSCON_ID(SYSCON_SYSCFG, 0x4018U),
 	[SYSFG_VDDIO3_ID] = SYSCON_ID(SYSCON_SYSCFG, 0x4000U),
@@ -91,7 +91,7 @@ TEE_Result stm32mp25_syscfg_enable_iocomp(enum syscfg_io_ids id)
 	vaddr_t cccr_addr = stm32mp_syscfg_base(SYSCON_SYSCFG) +
 			    SYSCON_OFFSET(syscfg_cccr_offset[id]);
 	vaddr_t ccsr_addr = cccr_addr + 4U;
-	uint32_t ccsr;
+	uint32_t ccsr = 0;
 
 	FMSG("Enable IO comp for id %u", id);
 
@@ -100,10 +100,8 @@ TEE_Result stm32mp25_syscfg_enable_iocomp(enum syscfg_io_ids id)
 
 	io_setbits32(cccr_addr, SYSCFG_CCCR_EN);
 
-	IO_READ32_POLL_TIMEOUT(ccsr_addr, ccsr, ccsr & SYSCFG_CCSR_READY, 0,
-			       SYSCFG_CCSR_READY_TIMEOUT_US);
-
-	if (!(ccsr & SYSCFG_CCSR_READY)) {
+	if (IO_READ32_POLL_TIMEOUT(ccsr_addr, ccsr, ccsr & SYSCFG_CCSR_READY, 0,
+				   SYSCFG_CCSR_READY_TIMEOUT_US)) {
 		EMSG("IO compensation cell not ready");
 		return TEE_ERROR_TIMEOUT;
 	}
@@ -113,7 +111,7 @@ TEE_Result stm32mp25_syscfg_enable_iocomp(enum syscfg_io_ids id)
 	return TEE_SUCCESS;
 }
 
-TEE_Result stm32mp25_syscfg_disable_iocomp(enum syscfg_io_ids id)
+void stm32mp25_syscfg_disable_iocomp(enum syscfg_io_ids id)
 {
 	vaddr_t cccr_addr = stm32mp_syscfg_base(SYSCON_SYSCFG) +
 			    SYSCON_OFFSET(syscfg_cccr_offset[id]);
@@ -123,7 +121,7 @@ TEE_Result stm32mp25_syscfg_disable_iocomp(enum syscfg_io_ids id)
 	FMSG("Disable IO comp for id %u", id);
 
 	if (!(io_read32(ccsr_addr) & SYSCFG_CCSR_READY))
-		return TEE_SUCCESS;
+		return;
 
 	value = io_read32(ccsr_addr) &
 		(SYSCFG_CCSR_APSRC_MASK | SYSCFG_CCSR_ANSRC_MASK);
@@ -135,8 +133,6 @@ TEE_Result stm32mp25_syscfg_disable_iocomp(enum syscfg_io_ids id)
 	io_setbits32(cccr_addr, SYSCFG_CCCR_CS);
 
 	io_clrbits32(cccr_addr, SYSCFG_CCCR_EN);
-
-	return TEE_SUCCESS;
 }
 
 void stm32mp25_syscfg_fixed_iocomp(enum syscfg_io_ids id,

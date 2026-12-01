@@ -130,7 +130,7 @@ enum syscfg_io_ids {
 };
 
 TEE_Result stm32mp25_syscfg_enable_iocomp(enum syscfg_io_ids id);
-TEE_Result stm32mp25_syscfg_disable_iocomp(enum syscfg_io_ids id);
+void stm32mp25_syscfg_disable_iocomp(enum syscfg_io_ids id);
 void stm32mp25_syscfg_fixed_iocomp(enum syscfg_io_ids id,
 				   uint32_t pmos, uint32_t nmos);
 
