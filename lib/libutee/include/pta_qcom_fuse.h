@@ -93,4 +93,25 @@
  */
 #define PTA_QCOM_FUSE_GET_MRC_INFO		10
 
+/*
+ * Read the anti-rollback (ARB) version TME holds for a software image.
+ * Only available when the platform keeps image ARB in TME
+ * (CFG_QCOM_PAS_ARB_TME), TEE_ERROR_NOT_SUPPORTED otherwise.
+ *
+ * [in/out] params[0].value.a:	in: SW_ID of the image
+ * [in/out] params[0].value.b:	out: OEM ARB version
+ * [out]    params[1].value.a:	1 if the version is valid, 0 otherwise
+ */
+#define PTA_QCOM_FUSE_GET_ARB_VERSION		11
+
+/*
+ * Ask TME to commit the image ARB versions it recorded while authenticating
+ * images. The fuses are one-time-programmable, so this is irreversible.
+ * Only available when the platform keeps image ARB in TME
+ * (CFG_QCOM_PAS_ARB_TME), TEE_ERROR_NOT_SUPPORTED otherwise.
+ *
+ * No parameters.
+ */
+#define PTA_QCOM_FUSE_UPDATE_ROLLBACK_VERSION	12
+
 #endif /* __PTA_QCOM_FUSE_H */
