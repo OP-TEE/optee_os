@@ -40,8 +40,8 @@ endif
 
 ifeq ($(CFG_QCOM_PAS_AUTH),y)
 CFG_PAS_MD_SLOTS = 8
-# PIL anti-rollback is not enabled on Nord yet
-CFG_QCOM_PAS_ARB ?= n
+# Image anti-rollback is tracked by TME on Nord
+CFG_QCOM_PAS_ARB_TME ?= y
 $(call force,CFG_QCOM_FUSE_PTA,y)
 endif
 
