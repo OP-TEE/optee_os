@@ -39,15 +39,6 @@
 /* Each 32-bit word of a seed holds this until the seed is filled */
 #define SEED_PLACEHOLDER	0xdeadd00d
 
-/* Secure session thresholds the stock firmware programs on Kodiak and Lemans */
-#define IRIS_SEC_DS_THRESHOLD			3
-#define IRIS_SEC_HEVC_THRESHOLD			1344
-#define IRIS_SEC_H264_THRESHOLD			270
-#define IRIS_SEC_MP2_THRESHOLD			46
-#define IRIS_SEC_HEVC_NON_VCL_THRESHOLD		3800
-#define IRIS_SEC_H264_NON_VCL_THRESHOLD		12600
-#define IRIS_SEC_MP2_NON_VCL_THRESHOLD		1600
-
 /*
  * A Qualcomm video firmware image describes its seed with its last hashed
  * program header (newer images follow it with the hash segment): an image

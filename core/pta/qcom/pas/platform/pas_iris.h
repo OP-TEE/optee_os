@@ -40,6 +40,15 @@
 #define SS_TZ_SEC_SID_10_SECURE_OVERRIDE	0x000c2080
 #define SS_TZ_CP_OVERRIDE			0x000c2090
 
+/* Secure session thresholds the stock firmware programs */
+#define IRIS_SEC_DS_THRESHOLD			3
+#define IRIS_SEC_HEVC_THRESHOLD			1344
+#define IRIS_SEC_H264_THRESHOLD			270
+#define IRIS_SEC_MP2_THRESHOLD			46
+#define IRIS_SEC_HEVC_NON_VCL_THRESHOLD		3800
+#define IRIS_SEC_H264_NON_VCL_THRESHOLD		12600
+#define IRIS_SEC_MP2_NON_VCL_THRESHOLD		1600
+
 /*
  * struct pas_iris_seed : seed segment of the video firmware image being
  * loaded, see pas_iris.c.
