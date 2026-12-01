@@ -173,7 +173,8 @@ enum pkcs11_rc serialargs_get_session_from_handle(struct serialargs *args,
 	return PKCS11_CKR_OK;
 }
 
-enum pkcs11_rc serialize(char **bstart, size_t *blen, void *data, size_t len)
+enum pkcs11_rc serialize(char **bstart, size_t *blen, const void *data,
+			 size_t len)
 {
 	char *buf = NULL;
 	size_t nlen = 0;
