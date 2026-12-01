@@ -17,8 +17,6 @@
 #define LPASS_EFUSE_Q6SS_EVB_SEL	0x95b000
 #define LPASS_EFUSE_Q6SS_EVB_ADDR	0x95b004
 
-#define BOOT_FSM_TIMEOUT_US		1000000
-
 /*
  * Peripherals the ADSP reaches through its SMMU stream, identity mapped:
  * the Agatti "ADSP Q6 ELF" stage-2 aperture, plus SMEM.
@@ -175,7 +173,8 @@ static TEE_Result lpass_fw_start(struct qcom_pas_data *data)
 	dsb();
 
 	qcom_qdsp6ss_core_start(base + LPASS_QDSP6SS);
-	return qcom_qdsp6ss_boot_fsm(base + LPASS_QDSP6SS, BOOT_FSM_TIMEOUT_US);
+	return qcom_qdsp6ss_boot_fsm(base + LPASS_QDSP6SS,
+				     QDSP6SS_BOOT_FSM_TIMEOUT_US);
 }
 
 const struct qcom_pas_ops lpass_ops = {

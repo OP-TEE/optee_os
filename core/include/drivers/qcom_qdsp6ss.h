@@ -20,6 +20,9 @@
 #define QDSP6SS_EVB_ADDR_MASK		GENMASK_32(27, 4)
 #define QDSP6SS_EVB_ADDR(addr)		(((addr) >> 4) & QDSP6SS_EVB_ADDR_MASK)
 
+/* Covers a cold start, where the FSM powers up the QDSP6 memories (>10 ms) */
+#define QDSP6SS_BOOT_FSM_TIMEOUT_US	1000000
+
 /* Release the QDSP6 core from its stop-core state */
 void qcom_qdsp6ss_core_start(vaddr_t qdsp6ss);
 

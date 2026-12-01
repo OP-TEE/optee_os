@@ -105,7 +105,8 @@ static TEE_Result turing_enable_processor(void)
 	TEE_Result res = TEE_SUCCESS;
 
 	io_write32(turing + TURING_QDSP6SS_RET_CFG, 0);
-	res = qcom_qdsp6ss_boot_fsm(turing + TURING_QDSP6SS, 200000 * 5);
+	res = qcom_qdsp6ss_boot_fsm(turing + TURING_QDSP6SS,
+				    QDSP6SS_BOOT_FSM_TIMEOUT_US);
 	if (res != TEE_SUCCESS)
 		return res;
 	udelay(5);
