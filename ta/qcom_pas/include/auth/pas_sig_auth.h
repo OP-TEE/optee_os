@@ -37,7 +37,9 @@ TEE_Result pas_sig_auth_verify_image(const struct pas_mbn *hs,
  * this one, so an image now below the floor is refused with
  * TEE_ERROR_SECURITY. The floor only applies with secure boot, so nothing
  * changes when @secboot_state is PAS_SECBOOT_OFF. Nothing is checked or
- * advanced either unless CFG_QCOM_PAS_ARB is enabled.
+ * advanced either unless CFG_QCOM_PAS_ARB is enabled. With
+ * CFG_QCOM_PAS_ARB_TME the floor is the per-SW_ID version TME tracks, and
+ * advancing it asks TME to commit the recorded versions.
  */
 TEE_Result pas_sig_auth_commit_rollback(const struct pas_mbn *hs,
 					uint32_t pas_id,
