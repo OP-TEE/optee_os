@@ -12,6 +12,7 @@
 #include "iris.h"
 #include "lmcu.h"
 #include "pas_iris.h"
+#include "modem.h"
 #include "pas_subsys.h"
 
 static struct pas_iris_data iris_data;
@@ -57,6 +58,17 @@ static struct qcom_pas_subsys subsystems[] = {
 		},
 		.ops = &iris_ops,
 		.reset_seq = QCOM_PAS_RESET_NONE,
+	},
+	{
+		.data = {
+			.pas_id = PAS_ID_MODEM,
+			.base.pa = MSS_BASE,
+			.size = MSS_SIZE,
+			.clk_group = QCOM_CLKS_MODEM,
+			.map_type = MEM_AREA_IO_SEC,
+		},
+		.ops = &modem_ops,
+		.reset_seq = QCOM_PAS_RESET_CLK_FULL,
 	},
 };
 
