@@ -345,19 +345,51 @@ static TEE_Result get_arb_rollback_state(const struct pas_mbn *hs,
 	return pas_fuse_get_pil_rollback_version(dev_ver);
 }
 
-static TEE_Result check_anti_rollback(const struct pas_mbn *hs,
+/*
+ * Image ARB tracked by TME: the version is kept per SW_ID rather than in a
+ * shared counter. @valid is false when TME tracks no version for the image,
+ * in which case anti-rollback does not apply to it.
+ */
+static TEE_Result get_tme_rollback_state(const struct pas_hash_segment_info *hs,
+					 uint32_t *image_ver,
+					 uint32_t *dev_ver, bool *valid)
+{
+	struct pas_oem_metadata meta = { };
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	res = pas_meta_get(hs, &meta);
+	if (res) {
+		EMSG("PAS ARB: bad or missing OEM metadata");
+		return res;
+	}
+
+	*image_ver = meta.anti_rollback;
+
+	return pas_fuse_get_arb_version(meta.sw_id, dev_ver, valid);
+}
+
+static TEE_Result check_anti_rollback(const struct pas_hash_segment_info *hs,
 				      uint32_t pas_id)
 {
 	TEE_Result res = TEE_ERROR_GENERIC;
 	uint32_t image_ver = 0;
 	uint32_t dev_ver = 0;
+	bool valid = true;
 
 	if (!IS_ENABLED(CFG_QCOM_PAS_ARB))
 		return TEE_SUCCESS;
 
-	res = get_arb_rollback_state(hs, pas_id, &meta, &dev_ver);
+	if (IS_ENABLED(CFG_QCOM_PAS_ARB_TME)) {
+		res = get_tme_rollback_state(hs, &image_ver, &dev_ver, &valid);
+	} else {
+		res = get_arb_rollback_state(hs, pas_id, &meta, &dev_ver);
+		image_ver = meta.anti_rollback;
+	}
 	if (res)
 		return res;
+
+	if (!valid)
+		return TEE_SUCCESS;
 
 	if (image_ver < dev_ver) {
 		EMSG("PAS ARB: image version %#"PRIx32" < device %#"PRIx32,
@@ -368,7 +400,35 @@ static TEE_Result check_anti_rollback(const struct pas_mbn *hs,
 	return TEE_SUCCESS;
 }
 
-TEE_Result pas_sig_auth_commit_rollback(const struct pas_mbn *hs,
+static TEE_Result commit_tme_rollback(const struct pas_hash_segment_info *hs)
+{
+	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t image_ver = 0;
+	uint32_t dev_ver = 0;
+	bool valid = false;
+
+	res = get_tme_rollback_state(hs, &image_ver, &dev_ver, &valid);
+	if (res)
+		return res;
+
+	if (!valid)
+		return TEE_SUCCESS;
+
+	/* The floor may have moved since INIT_IMAGE checked this image */
+	if (image_ver < dev_ver) {
+		EMSG("PAS ARB: image version %#"PRIx32" < device %#"PRIx32,
+		     image_ver, dev_ver);
+		return TEE_ERROR_SECURITY;
+	}
+
+	/* Equal to the floor: nothing to advance */
+	if (image_ver == dev_ver)
+		return TEE_SUCCESS;
+
+	return pas_fuse_update_rollback_version();
+}
+
+TEE_Result pas_sig_auth_commit_rollback(const struct pas_hash_segment_info *hs,
 					uint32_t pas_id,
 					enum pas_secboot_state secboot_state)
 {
@@ -382,7 +442,10 @@ TEE_Result pas_sig_auth_commit_rollback(const struct pas_mbn *hs,
 	if (secboot_state == PAS_SECBOOT_OFF)
 		return TEE_SUCCESS;
 
-	res = get_arb_rollback_state(hs, pas_id, &image_ver, &dev_ver);
+	if (IS_ENABLED(CFG_QCOM_PAS_ARB_TME))
+		return commit_tme_rollback(hs);
+
+	res = get_arb_rollback_state(hs, pas_id, &meta, &dev_ver);
 	if (res)
 		return res;
 
