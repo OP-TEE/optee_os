@@ -117,6 +117,8 @@ static void ras_direct_req_handler(struct thread_smc_1_2_regs *args,
 				   struct sp_session *caller_sp __unused)
 {
 	TEE_Result ret = TEE_ERROR_NOT_SUPPORTED;
+	uint16_t src = FFA_SRC(args->a1);
+	uint16_t dst = FFA_DST(args->a1);
 	uint32_t error_type = args->a5;
 	uint32_t component = args->a6;
 	uint32_t data = args->a7;
@@ -128,7 +130,8 @@ static void ras_direct_req_handler(struct thread_smc_1_2_regs *args,
 	else
 		args->a0 = FFA_MSG_SEND_DIRECT_RESP_32;
 
-	args->a2 = FFA_DST(args->a1);
+	args->a1 = SHIFT_U32(dst, 16) | src;
+	args->a2 = FFA_PARAM_MBZ;
 	args->a3 = ret;
 }
 
