@@ -161,7 +161,8 @@ static size_t shm_size(size_t num_pages)
 	return s;
 }
 
-static struct mobj_ffa *ffa_shm_new(unsigned int num_pages)
+static struct mobj_ffa *ffa_shm_new(unsigned int num_pages,
+				    const struct mobj_ops *ops)
 {
 	struct mobj_ffa_shm *m = NULL;
 	size_t s = 0;
@@ -176,7 +177,7 @@ static struct mobj_ffa *ffa_shm_new(unsigned int num_pages)
 	if (!m)
 		return NULL;
 
-	m->mf.mobj.ops = &mobj_ffa_shm_ops;
+	m->mf.mobj.ops = ops;
 	m->mf.mobj.size = num_pages * SMALL_PAGE_SIZE;
 	m->mf.mobj.phys_granule = SMALL_PAGE_SIZE;
 	refcount_set(&m->mf.mobj.refc, 0);
@@ -229,7 +230,7 @@ struct mobj_ffa *mobj_ffa_sel1_spmc_new(uint64_t cookie,
 
 	switch (use_case) {
 	case MOBJ_USE_CASE_NS_SHM:
-		m = ffa_shm_new(num_pages);
+		m = ffa_shm_new(num_pages, &mobj_ffa_shm_ops);
 		break;
 	case MOBJ_USE_CASE_SEC_VIDEO_PLAY:
 	case MOBJ_USE_CASE_TRUSTED_UI:
@@ -412,7 +413,7 @@ struct mobj_ffa *mobj_ffa_spmc_new(uint64_t cookie, unsigned int num_pages,
 
 	assert(cookie != OPTEE_MSG_FMEM_INVALID_GLOBAL_ID);
 	if (use_case == MOBJ_USE_CASE_NS_SHM)
-		mf = ffa_shm_new(num_pages);
+		mf = ffa_shm_new(num_pages, &mobj_ffa_shm_ops);
 	else
 		mf = ffa_prm_new(num_pages, use_case);
 	if (mf)
