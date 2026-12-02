@@ -1041,9 +1041,23 @@ static const struct mobj_ops mobj_ffa_mem_ops = {
 	.get_mem_type = ffa_shm_get_mem_type,
 	.matches = ffa_mem_matches,
 	.free = ffa_mem_free,
+	.get_cookie = ffa_shm_get_cookie,
 	.inc_map = ffa_shm_inc_map,
 	.dec_map = ffa_shm_dec_map,
 };
+
+struct mobj *mobj_ffa_mem_alloc(uint64_t cookie, unsigned int num_pages,
+				struct mobj_ffa **mf)
+{
+	*mf = ffa_shm_new(num_pages, &mobj_ffa_mem_ops);
+	if (!*mf)
+		return NULL;
+
+	(*mf)->cookie = cookie;
+	refcount_set(&(*mf)->mobj.refc, 1);
+
+	return &(*mf)->mobj;
+}
 
 struct mobj *ffa_memory_from_pages(const paddr_t *pages, size_t count)
 {
@@ -1058,6 +1072,7 @@ struct mobj *ffa_memory_from_pages(const paddr_t *pages, size_t count)
 	if (!mf)
 		return NULL;
 
+	mf->cookie = OPTEE_MSG_FMEM_INVALID_GLOBAL_ID;
 	m = to_mobj_ffa_shm(&mf->mobj);
 	for (n = 0; n < count; n++) {
 		paddr_t pa = pages[n];

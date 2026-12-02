@@ -3220,6 +3220,61 @@ out:
 	return mf;
 }
 
+TEE_Result ffa_memory_retrieve(uint16_t sender, uint64_t cookie, uint64_t tag,
+			       uint32_t pages, bool writable,
+			       struct mobj **mobj)
+{
+	const uint8_t attrs = FFA_NORMAL_MEM_REG_ATTR | FFA_MEM_REG_ATTR_NS;
+	struct ffa_mem_transaction_x trans = {
+		.sender_id = sender,
+		.global_handle = cookie,
+		.tag = tag,
+		.mem_reg_attr = FFA_NORMAL_MEM_REG_ATTR,
+		.flags = FFA_MEMORY_REGION_TRANSACTION_TYPE_SHARE,
+	};
+	struct spmc_retrieve_resp resp = { };
+	uint8_t perm = writable ? FFA_MEM_ACC_RW : FFA_MEM_ACC_RO;
+	struct mobj_ffa *mf = NULL;
+	struct mobj *shm = NULL;
+	uint32_t exceptions = 0;
+	TEE_Result res = TEE_SUCCESS;
+
+	if (!pages || pages > FFA_MEMORY_MAX_PAGES ||
+	    cookie == OPTEE_MSG_FMEM_INVALID_GLOBAL_ID)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	if (!IS_ENABLED(CFG_CORE_DYN_SHM) ||
+	    my_rxtx.ffa_vers < FFA_VERSION_1_2)
+		return TEE_ERROR_NOT_SUPPORTED;
+
+	shm = mobj_ffa_mem_alloc(cookie, pages, &mf);
+	if (!shm)
+		return TEE_ERROR_OUT_OF_MEMORY;
+
+	exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
+	res = spmc_retrieve_req(&trans, perm, &resp);
+	if (res)
+		goto out;
+
+	if (trans.mem_reg_attr != attrs ||
+	    READ_ONCE(resp.region->total_page_count) != pages) {
+		res = TEE_ERROR_SECURITY;
+		goto out;
+	}
+
+	res = set_pages(mf, cookie, &resp, pages);
+
+out:
+	release_retrieve_rx(&resp);
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
+	if (res)
+		mobj_put(shm);
+	else
+		*mobj = shm;
+
+	return res;
+}
+
 static TEE_Result spmc_share_region(const struct ffa_mem_transaction_x *request,
 				    uint16_t receiver, uint8_t perm,
 				    const struct ffa_mem_region *region,
