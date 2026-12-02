@@ -1109,6 +1109,25 @@ static const struct mobj_ops mobj_ffa_shm_ops = {
 	.dec_map = ffa_shm_dec_map,
 };
 
+#ifndef CFG_CORE_SEL1_SPMC
+TEE_Result mobj_ffa_mem_check_relinquish(struct mobj *mobj)
+{
+	struct mobj_ffa_shm *m = NULL;
+
+	if (!mobj || !is_mobj_ffa_shm(mobj))
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	m = to_mobj_ffa_shm(mobj);
+	if (m->type == FFA_SHM_REGISTERED)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	if (refcount_val(&mobj->refc) != 1 || refcount_val(&m->mapcount))
+		return TEE_ERROR_BUSY;
+
+	return TEE_SUCCESS;
+}
+#endif /* !CFG_CORE_SEL1_SPMC */
+
 preinit(mapped_shm_init);
 
 #ifdef CFG_CORE_DYN_PROTMEM
