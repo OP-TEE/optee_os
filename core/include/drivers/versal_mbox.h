@@ -48,9 +48,14 @@ struct versal_ipi_cmd {
 #define VERSAL_IPI_ID_4		6
 #define VERSAL_IPI_ID_5		7
 
-/* IPI channel handle, filled by versal_mbox_open() */
+/*
+ * struct versal_ipi - IPI channel handle, filled by versal_mbox_open()
+ * @chan: Mailbox channel
+ * @lock: Serializes the requests of the users sharing the channel
+ */
 struct versal_ipi {
 	struct mbox_chan *chan;
+	struct mutex lock;
 };
 
 /*

@@ -8,10 +8,10 @@
 
 #include <assert.h>
 #include <drivers/mailbox.h>
+#include <kernel/mutex.h>
 #include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
-#include <tee/cache.h>
 #include "drivers/versal_mbox.h"
 
 TEE_Result versal_mbox_open(uint32_t local, uint32_t remote,
@@ -26,6 +26,8 @@ TEE_Result versal_mbox_open(uint32_t local, uint32_t remote,
 	res = versal_ipi_get_controller(&ctrl);
 	if (res)
 		return res;
+
+	mutex_init(&ipi->lock);
 
 	return mbox_request_channel(ctrl, args, ARRAY_SIZE(args), &ipi->chan);
 }
@@ -71,8 +73,13 @@ TEE_Result versal_mbox_notify(struct versal_ipi *ipi,
 			      struct versal_ipi_cmd *rsp, uint32_t *err)
 {
 	struct versal_mbox_req req = { .cmd = cmd, .rsp = rsp, .err = err };
+	TEE_Result res = TEE_SUCCESS;
 
 	assert(ipi && ipi->chan);
 
-	return mbox_send_sync(ipi->chan, &req);
+	mutex_lock(&ipi->lock);
+	res = mbox_send_sync(ipi->chan, &req);
+	mutex_unlock(&ipi->lock);
+
+	return res;
 }

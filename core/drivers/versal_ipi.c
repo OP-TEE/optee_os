@@ -10,9 +10,9 @@
 #include <drivers/mailbox.h>
 #include <drivers/mailbox_controller.h>
 #include <io.h>
+#include <kernel/mutex.h>
 #include <kernel/panic.h>
 #include <mm/core_mmu.h>
-#include <stdlib.h>
 #include <string.h>
 #include <tee/cache.h>
 #include "drivers/versal_mbox.h"
@@ -30,8 +30,6 @@
 #define IPI_TRIG_OFFSET			0x00
 #define IPI_OBR_OFFSET			0x04
 #define IPI_ISR_OFFSET			0x10
-#define IPI_IMR_OFFSET			0x14
-#define IPI_IER_OFFSET			0x18
 #define IPI_IDR_OFFSET			0x1C
 
 #define IPI_PMC_TRIG_BIT		BIT(1)
@@ -69,6 +67,13 @@
 
 #define IPI_BUFFER_REQ_OFFSET		0x0
 #define IPI_BUFFER_RESP_OFFSET		0x20
+
+#if CFG_VERSAL_PMC_IPI_ID < 0 || CFG_VERSAL_PMC_IPI_ID > 5
+#error "Invalid CFG_VERSAL_PMC_IPI_ID"
+#endif
+
+/* Local IPI agent assigned to OP-TEE */
+#define VERSAL_IPI_ID_LOCAL	(VERSAL_IPI_ID_0 + CFG_VERSAL_PMC_IPI_ID)
 
 static const struct versal_ipi_cfg {
 	uint32_t ipi_bit_mask;
@@ -141,24 +146,25 @@ static const struct versal_ipi_cfg {
 /*
  * struct versal_chan - Versal IPI channel
  * @chan: Mailbox framework channel handle
- * @lcl: Local IPI ID
  * @rmt: Remote IPI ID
- * @lock: Exclusive access to the IPI shared buffer
  * @regs: IPI registers base address
  * @rsp: IPI response buffer
  * @req: IPI request buffer
+ * @initialized: Mappings set up, done on the first request
  */
 struct versal_chan {
 	struct mbox_chan chan;
-	uint32_t lcl;
 	uint32_t rmt;
-	struct mutex lock;
 	vaddr_t regs;
 	void *rsp;
 	void *req;
+	bool initialized;
 };
 
 static struct mbox_controller *versal_controller;
+/* Channels from the OP-TEE local agent, indexed by remote IPI ID */
+static struct versal_chan versal_chans[VERSAL_IPI_ID_5 + 1];
+static struct mutex versal_controller_lock = MUTEX_INITIALIZER;
 
 static TEE_Result versal_mbox_write_req(struct versal_chan *ipi,
 					struct versal_ipi_cmd *cmd)
@@ -243,10 +249,10 @@ static TEE_Result versal_mbox_read_rsp(struct versal_chan *ipi,
 	return TEE_SUCCESS;
 }
 
-static TEE_Result versal_mbox_request_channel(struct mbox_controller *ctrl __unused,
-					      const uint32_t *args,
-					      size_t args_count,
-					      struct mbox_chan **chan)
+static TEE_Result versal_ipi_request_channel(struct mbox_controller *ctrl __unused,
+					     const uint32_t *args,
+					     size_t args_count,
+					     struct mbox_chan **chan)
 {
 	struct versal_chan *ipi = NULL;
 	uint32_t local = 0;
@@ -257,56 +263,54 @@ static TEE_Result versal_mbox_request_channel(struct mbox_controller *ctrl __unu
 
 	local = args[0];
 	remote = args[1];
-	if (local < VERSAL_IPI_ID_PMC || local > VERSAL_IPI_ID_5 ||
+	if (local != VERSAL_IPI_ID_LOCAL || remote == local ||
 	    remote < VERSAL_IPI_ID_PMC || remote > VERSAL_IPI_ID_5)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	ipi = calloc(1, sizeof(*ipi));
-	if (!ipi)
-		return TEE_ERROR_OUT_OF_MEMORY;
+	ipi = &versal_chans[remote];
+	if (ipi->chan.acquired)
+		return TEE_ERROR_BUSY;
 
-	ipi->regs = (vaddr_t)core_mmu_add_mapping(MEM_AREA_IO_SEC,
-						  IPI_REG_BASE(local),
-						  IPI_SIZE);
+	if (!ipi->initialized) {
+		ipi->regs = (vaddr_t)core_mmu_add_mapping(MEM_AREA_IO_SEC,
+							  IPI_REG_BASE(local),
+							  IPI_SIZE);
 
-	ipi->req = core_mmu_add_mapping(MEM_AREA_IO_SEC,
-					IPI_BUFFER_BASE(local) +
-					IPI_REMOTE_OFFSET(remote) +
-					IPI_BUFFER_REQ_OFFSET,
-					sizeof(struct versal_ipi_cmd));
+		ipi->req = core_mmu_add_mapping(MEM_AREA_IO_SEC,
+						IPI_BUFFER_BASE(local) +
+						IPI_REMOTE_OFFSET(remote) +
+						IPI_BUFFER_REQ_OFFSET,
+						sizeof(struct versal_ipi_cmd));
 
-	ipi->rsp = core_mmu_add_mapping(MEM_AREA_IO_SEC,
-					IPI_BUFFER_BASE(local) +
-					IPI_REMOTE_OFFSET(remote) +
-					IPI_BUFFER_RESP_OFFSET,
-					sizeof(struct versal_ipi_cmd));
+		ipi->rsp = core_mmu_add_mapping(MEM_AREA_IO_SEC,
+						IPI_BUFFER_BASE(local) +
+						IPI_REMOTE_OFFSET(remote) +
+						IPI_BUFFER_RESP_OFFSET,
+						sizeof(struct versal_ipi_cmd));
 
-	ipi->lcl = local;
-	ipi->rmt = remote;
+		ipi->rmt = remote;
 
-	if (!ipi->regs || !ipi->req || !ipi->rsp)
-		panic();
+		if (!ipi->regs || !ipi->req || !ipi->rsp)
+			panic();
 
-	mutex_init(&ipi->lock);
-
-	io_write32(ipi->regs + IPI_IDR_OFFSET, IPI_BIT_MASK(remote));
-	io_write32(ipi->regs + IPI_ISR_OFFSET, IPI_BIT_MASK(remote));
+		io_write32(ipi->regs + IPI_IDR_OFFSET, IPI_BIT_MASK(remote));
+		io_write32(ipi->regs + IPI_ISR_OFFSET, IPI_BIT_MASK(remote));
+		ipi->initialized = true;
+	}
 
 	*chan = &ipi->chan;
 
 	return TEE_SUCCESS;
 }
 
-static TEE_Result versal_mbox_send_sync(const struct mbox_chan *chan,
-					void *data)
+static TEE_Result versal_ipi_send_sync(const struct mbox_chan *chan,
+				       void *data)
 {
 	struct versal_chan *ipi = container_of(chan, struct versal_chan, chan);
 	const struct versal_mbox_req *req = data;
 	struct versal_ipi_cmd *cmd = req->cmd;
 	TEE_Result ret = TEE_SUCCESS;
 	uint32_t remote_status = 0;
-
-	mutex_lock(&ipi->lock);
 
 	ret = versal_mbox_write_req(ipi, cmd);
 	if (ret) {
@@ -337,23 +341,20 @@ static TEE_Result versal_mbox_send_sync(const struct mbox_chan *chan,
 		ret = TEE_ERROR_GENERIC;
 	}
 out:
-	mutex_unlock(&ipi->lock);
-
 	return ret;
 }
 
-static void versal_mbox_free_channel(struct mbox_chan *chan)
+static void versal_ipi_free_channel(struct mbox_chan *chan)
 {
 	struct versal_chan *ipi = container_of(chan, struct versal_chan, chan);
 
 	io_write32(ipi->regs + IPI_IDR_OFFSET, IPI_BIT_MASK(ipi->rmt));
-	free(ipi);
 }
 
 static const struct mbox_controller_ops versal_mbox_ops = {
-	.request_channel = versal_mbox_request_channel,
-	.free_channel = versal_mbox_free_channel,
-	.send_sync = versal_mbox_send_sync,
+	.request_channel = versal_ipi_request_channel,
+	.free_channel = versal_ipi_free_channel,
+	.send_sync = versal_ipi_send_sync,
 };
 
 static const struct mbox_controller_desc versal_mbox_desc = {
@@ -364,14 +365,18 @@ TEE_Result versal_ipi_get_controller(struct mbox_controller **ctrl)
 {
 	TEE_Result res = TEE_SUCCESS;
 
+	mutex_lock(&versal_controller_lock);
 	if (!versal_controller) {
 		res = mbox_controller_register(&versal_controller,
 					       &versal_mbox_desc);
-		if (res)
+		if (res) {
+			mutex_unlock(&versal_controller_lock);
 			return res;
+		}
 	}
 
 	*ctrl = versal_controller;
+	mutex_unlock(&versal_controller_lock);
 
 	return TEE_SUCCESS;
 }
