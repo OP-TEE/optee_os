@@ -126,6 +126,11 @@ static struct ffa_rxtx my_rxtx __nex_data = {
 };
 #endif
 
+uint32_t thread_spmc_get_ffa_version(void)
+{
+	return my_rxtx.ffa_vers;
+}
+
 bool spmc_is_reserved_id(uint16_t id)
 {
 #ifdef CFG_CORE_SEL1_SPMC
