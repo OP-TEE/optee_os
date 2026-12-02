@@ -3393,6 +3393,19 @@ out:
 	return res;
 }
 
+TEE_Result ffa_memory_reclaim(uint64_t cookie)
+{
+	int rc = 0;
+
+	if (cookie == OPTEE_MSG_FMEM_INVALID_GLOBAL_ID)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	rc = ffa_simple_call(FFA_MEM_RECLAIM, low32_from_64(cookie),
+			     high32_from_64(cookie), 0, 0);
+
+	return ffa_to_tee_result(rc);
+}
+
 static uint32_t get_ffa_version_from_manifest(void *fdt)
 {
 	int ret = 0;
