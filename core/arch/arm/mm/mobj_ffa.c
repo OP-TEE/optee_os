@@ -8,6 +8,7 @@
 #include <config.h>
 #include <ffa.h>
 #include <initcall.h>
+#include <kernel/ffa_memory.h>
 #include <kernel/refcount.h>
 #include <kernel/spinlock.h>
 #include <kernel/tee_misc.h>
@@ -125,11 +126,18 @@ static struct mobj_ffa_head shm_inactive_head =
 
 static unsigned int shm_lock = SPINLOCK_UNLOCK;
 
+#ifndef CFG_CORE_SEL1_SPMC
+static const struct mobj_ops mobj_ffa_mem_ops;
+#endif
 static const struct mobj_ops mobj_ffa_shm_ops;
 static const struct mobj_ops mobj_ffa_prm_ops;
 
 static bool is_mobj_ffa_shm(struct mobj *mobj)
 {
+#ifndef CFG_CORE_SEL1_SPMC
+	if (mobj->ops == &mobj_ffa_mem_ops)
+		return true;
+#endif
 	return mobj->ops == &mobj_ffa_shm_ops;
 }
 
@@ -1012,6 +1020,62 @@ static const struct mobj_ops mobj_ffa_shm_ops = {
 	.inc_map = ffa_shm_inc_map,
 	.dec_map = ffa_shm_dec_map,
 };
+
+#ifndef CFG_CORE_SEL1_SPMC
+static void ffa_mem_free(struct mobj *mobj)
+{
+	struct mobj_ffa_shm *m = to_mobj_ffa_shm(mobj);
+
+	assert(!refcount_val(&m->mapcount) && !m->mm);
+	free(m);
+}
+
+static bool ffa_mem_matches(struct mobj *mobj __unused, enum buf_is_attr attr)
+{
+	return attr == CORE_MEM_NON_SEC;
+}
+
+static const struct mobj_ops mobj_ffa_mem_ops = {
+	.get_pa = ffa_shm_get_pa,
+	.get_va = ffa_shm_get_va,
+	.get_mem_type = ffa_shm_get_mem_type,
+	.matches = ffa_mem_matches,
+	.free = ffa_mem_free,
+	.inc_map = ffa_shm_inc_map,
+	.dec_map = ffa_shm_dec_map,
+};
+
+struct mobj *ffa_memory_from_pages(const paddr_t *pages, size_t count)
+{
+	struct mobj_ffa *mf = NULL;
+	struct mobj_ffa_shm *m = NULL;
+	size_t n = 0;
+
+	if (!IS_ENABLED(CFG_CORE_DYN_SHM) || count > FFA_MEMORY_MAX_PAGES)
+		return NULL;
+
+	mf = ffa_shm_new(count, &mobj_ffa_mem_ops);
+	if (!mf)
+		return NULL;
+
+	m = to_mobj_ffa_shm(&mf->mobj);
+	for (n = 0; n < count; n++) {
+		paddr_t pa = pages[n];
+
+		if (!IS_ALIGNED(pa, SMALL_PAGE_SIZE) ||
+		    !core_pbuf_is(CORE_MEM_NON_SEC, pa, SMALL_PAGE_SIZE)) {
+			mobj_ffa_spmc_delete(mf);
+			return NULL;
+		}
+
+		m->pages[n] = pa;
+	}
+
+	refcount_set(&mf->mobj.refc, 1);
+
+	return &mf->mobj;
+}
+#endif /* !CFG_CORE_SEL1_SPMC */
 
 preinit(mapped_shm_init);
 
