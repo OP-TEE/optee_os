@@ -2981,7 +2981,8 @@ static void *spmc_retrieve_req(struct ffa_mem_transaction_x *trans,
 	return my_rxtx.rx;
 }
 
-void thread_spmc_relinquish(uint64_t cookie)
+/* Caller holds the mailbox lock. */
+static int spmc_relinquish_cookie(uint64_t cookie)
 {
 	struct ffa_mem_relinquish *relinquish_desc = my_rxtx.tx;
 	struct thread_smc_args args = {
@@ -2994,7 +2995,19 @@ void thread_spmc_relinquish(uint64_t cookie)
 	relinquish_desc->endpoint_count = 1;
 	relinquish_desc->endpoint_id_array[0] = optee_core_lsp.sp_id;
 	thread_smccc(&args);
-	if (!is_ffa_success(args.a0))
+
+	return get_ffa_ret_code(&args);
+}
+
+void thread_spmc_relinquish(uint64_t cookie)
+{
+	uint32_t exceptions = 0;
+	int rc = 0;
+
+	exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
+	rc = spmc_relinquish_cookie(cookie);
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
+	if (rc)
 		EMSG("Failed to relinquish cookie %#"PRIx64, cookie);
 }
 
