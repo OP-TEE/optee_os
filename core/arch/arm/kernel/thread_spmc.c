@@ -2902,20 +2902,14 @@ static uint32_t get_ffa_version(uint32_t my_version)
 	return args.a0;
 }
 
-static void *spmc_retrieve_req(struct ffa_mem_transaction_x *trans,
-			       uint32_t *tot_len, uint32_t *frag_len)
+/* Caller owns the TX mailbox. */
+static size_t write_mem_transaction(const struct ffa_mem_transaction_x *trans,
+				    uint16_t receiver, uint8_t perm, bool share)
 {
-	uint64_t cookie __maybe_unused = trans->global_handle;
 	struct ffa_mem_access_common *mem_acc = NULL;
 	struct ffa_mem_access_perm *perm_descr = NULL;
-	struct thread_smc_args args = {
-		.a0 = FFA_MEM_RETRIEVE_REQ_32,
-		.a3 =	0,	/* Address, Using TX -> MBZ */
-		.a4 =   0,	/* Using TX -> MBZ */
-	};
 	size_t mem_acc_size = 0;
 	size_t size = 0;
-	int rc = 0;
 
 	if (my_rxtx.ffa_vers <= FFA_VERSION_1_1)
 		mem_acc_size = sizeof(struct ffa_mem_access_1_0);
@@ -2949,12 +2943,29 @@ static void *spmc_retrieve_req(struct ffa_mem_transaction_x *trans,
 		trans_descr->mem_access_size = mem_acc_size;
 		mem_acc = (void *)((vaddr_t)my_rxtx.tx + sizeof(*trans_descr));
 	}
-	mem_acc->region_offs = 0;
+	mem_acc->region_offs = share ? size : 0;
 	perm_descr = &mem_acc->access_perm;
-	perm_descr->endpoint_id = optee_core_lsp.sp_id;
-	perm_descr->perm = FFA_MEM_ACC_RW;
+	perm_descr->endpoint_id = receiver;
+	perm_descr->perm = perm;
 	perm_descr->flags = 0;
 
+	return size;
+}
+
+static void *spmc_retrieve_req(struct ffa_mem_transaction_x *trans,
+			       uint32_t *tot_len, uint32_t *frag_len)
+{
+	uint64_t cookie __maybe_unused = trans->global_handle;
+	struct thread_smc_args args = {
+		.a0 = FFA_MEM_RETRIEVE_REQ_32,
+		.a3 =	0,	/* Address, Using TX -> MBZ */
+		.a4 =   0,	/* Using TX -> MBZ */
+	};
+	size_t size = 0;
+	int rc = 0;
+
+	size = write_mem_transaction(trans, optee_core_lsp.sp_id,
+				     FFA_MEM_ACC_RW, false);
 	args.a1 = size; /* Total Length */
 	args.a2 = size; /* Frag Length == Total length */
 	thread_smccc(&args);
