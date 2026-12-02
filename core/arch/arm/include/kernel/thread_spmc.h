@@ -63,6 +63,7 @@ int spmc_read_mem_transaction(uint32_t ffa_vers, void *buf, size_t blen,
 
 bool spmc_is_reserved_id(uint16_t id);
 
+uint16_t thread_spmc_get_endpoint_id(void);
 uint32_t thread_spmc_get_ffa_version(void);
 
 struct sp_session;

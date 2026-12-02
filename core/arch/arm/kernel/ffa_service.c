@@ -10,6 +10,10 @@
 #include <string.h>
 #include <util.h>
 
+#include "ffa_private.h"
+
+#define FFA_SERVICE_MAX_RESUMES		32U
+
 #define FFA_PART_INFO_DESC_WORDS	3U
 #define FFA_PART_INFO_EXPECTED_DESC_SIZE \
 	(FFA_PART_INFO_DESC_WORDS * sizeof(uint64_t))
@@ -129,6 +133,54 @@ TEE_Result ffa_service_discover(const uint32_t uuid[4],
 	} while (start < total);
 
 	*count = total;
+
+	return TEE_SUCCESS;
+}
+
+TEE_Result ffa_service_call(uint16_t destination, const uint32_t uuid[4],
+			    struct thread_smc_1_2_regs *args,
+			    uint32_t *resume_target)
+{
+	uint16_t source = thread_spmc_get_endpoint_id();
+	unsigned int resumes = 0;
+
+	if (!*resume_target) {
+		args->a0 = FFA_MSG_SEND_DIRECT_REQ2;
+		args->a1 = SHIFT_U32(source, 16) | destination;
+		args->a2 = reg_pair_to_64(uuid[1], uuid[0]);
+		args->a3 = reg_pair_to_64(uuid[3], uuid[2]);
+	}
+
+	for (;;) {
+		if (*resume_target) {
+			if (resumes == FFA_SERVICE_MAX_RESUMES)
+				return TEE_ERROR_BUSY;
+			resumes++;
+
+			*args = (struct thread_smc_1_2_regs){
+				.a0 = FFA_RUN,
+				.a1 = *resume_target,
+			};
+		}
+
+		thread_smccc_1_2(args);
+
+		if (args->a0 == FFA_ERROR) {
+			if ((int32_t)args->a2 == FFA_ABORTED)
+				*resume_target = 0;
+			return ffa_call_result(&args->arg11);
+		} else if (args->a0 != FFA_INTERRUPT &&
+			   args->a0 != FFA_MSG_YIELD)
+			break;
+
+		*resume_target = args->a1;
+	}
+
+	*resume_target = 0;
+
+	if (args->a0 != FFA_MSG_SEND_DIRECT_RESP2 ||
+	    FFA_SRC(args->a1) != destination || FFA_DST(args->a1) != source)
+		return TEE_ERROR_COMMUNICATION;
 
 	return TEE_SUCCESS;
 }
