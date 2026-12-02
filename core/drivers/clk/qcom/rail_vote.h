@@ -6,6 +6,7 @@
 #ifndef _RAIL_VOTE_H_
 #define _RAIL_VOTE_H_
 
+#include <stddef.h>
 #include <stdint.h>
 #include <tee_api_types.h>
 
@@ -18,5 +19,11 @@
 
 TEE_Result rail_vote_init(void);
 TEE_Result rail_vote(uint16_t old_corner, uint16_t new_corner);
+
+TEE_Result rail_vote_backend_init(size_t *num_corners);
+TEE_Result rail_vote_backend_corner_to_idx(uint16_t corner, size_t *idx);
+uint16_t rail_vote_backend_idx_to_corner(size_t idx);
+uint16_t rail_vote_backend_empty_corner(void);
+TEE_Result rail_vote_backend_apply(uint16_t corner);
 
 #endif /* _RAIL_VOTE_H_ */

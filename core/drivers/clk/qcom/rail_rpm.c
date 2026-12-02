@@ -5,7 +5,6 @@
 
 #include <drivers/clk_qcom.h>
 #include <drivers/qcom/rpm/rpm_client.h>
-#include <kernel/mutex.h>
 #include <string.h>
 #include <tee_api_types.h>
 #include <util.h>
@@ -16,8 +15,6 @@
 #define RPM_RAIL_TIMEOUT_US	10000
 #define RPM_CLK_TIMEOUT_US	10000
 
-#define RPM_RAIL_RWCX_REQ	QCOM_RPM_FOURCC('r', 'w', 'c', 'x')
-#define RPM_RAIL_KEY_VLVL	QCOM_RPM_FOURCC('v', 'l', 'v', 'l')
 #define RPM_RAIL_RWCX_ID	0
 
 static const uint16_t rpm_rail_corners[] = {
@@ -27,15 +24,10 @@ static const uint16_t rpm_rail_corners[] = {
 };
 
 static struct rpm_rail {
-	struct mutex lock; /* Serializes RPM rail vote state */
-	uint16_t votes[ARRAY_SIZE(rpm_rail_corners)];
 	uint16_t applied_corner;
-	bool ready;
-} rpm_rail = {
-	.lock = MUTEX_INITIALIZER,
-};
+} rpm_rail;
 
-static TEE_Result rpm_rail_corner_idx(uint16_t corner, size_t *idx)
+TEE_Result rail_vote_backend_corner_to_idx(uint16_t corner, size_t *idx)
 {
 	size_t i = 0;
 
@@ -49,22 +41,21 @@ static TEE_Result rpm_rail_corner_idx(uint16_t corner, size_t *idx)
 	return TEE_ERROR_BAD_PARAMETERS;
 }
 
-static uint16_t rpm_rail_peak(void)
+uint16_t rail_vote_backend_idx_to_corner(size_t idx)
 {
-	size_t i = ARRAY_SIZE(rpm_rail_corners);
+	return rpm_rail_corners[idx];
+}
 
-	while (i--)
-		if (rpm_rail.votes[i])
-			return rpm_rail_corners[i];
-
+uint16_t rail_vote_backend_empty_corner(void)
+{
 	return RAIL_VOLTAGE_LEVEL_OFF;
 }
 
-static TEE_Result rpm_rail_apply(uint16_t corner)
+TEE_Result rail_vote_backend_apply(uint16_t corner)
 {
 	uint32_t vlvl = corner;
 	struct qcom_rpm_kvp kvp = {
-		.key = RPM_RAIL_KEY_VLVL,
+		.key = QCOM_RPM_KEY_VLVL,
 		.data = &vlvl,
 		.len = sizeof(vlvl),
 	};
@@ -74,7 +65,7 @@ static TEE_Result rpm_rail_apply(uint16_t corner)
 	if (corner == rpm_rail.applied_corner)
 		return TEE_SUCCESS;
 
-	res = qcom_rpm_post_request(QCOM_RPM_ACTIVE_SET, RPM_RAIL_RWCX_REQ,
+	res = qcom_rpm_post_request(QCOM_RPM_ACTIVE_SET, QCOM_RPM_RWCX_REQ,
 				    RPM_RAIL_RWCX_ID, &kvp, 1, &msg_id);
 	if (res)
 		return res;
@@ -86,21 +77,11 @@ static TEE_Result rpm_rail_apply(uint16_t corner)
 	return res;
 }
 
-static TEE_Result rpm_init_once(void)
+TEE_Result rail_vote_backend_init(size_t *num_corners)
 {
-	TEE_Result res = TEE_SUCCESS;
+	*num_corners = ARRAY_SIZE(rpm_rail_corners);
 
-	mutex_lock(&rpm_rail.lock);
-	if (!rpm_rail.ready)
-		rpm_rail.ready = true;
-	mutex_unlock(&rpm_rail.lock);
-
-	return res;
-}
-
-TEE_Result rail_vote_init(void)
-{
-	return rpm_init_once();
+	return TEE_SUCCESS;
 }
 
 TEE_Result qcom_clk_rpm_get_id(const char *name,
@@ -135,10 +116,6 @@ TEE_Result qcom_clk_rpm_request(const struct qcom_clk_rpm_resource *id,
 	if (!id)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	res = rpm_init_once();
-	if (res)
-		return res;
-
 	kvp.key = id->key;
 	kvp.data = &request;
 	kvp.len = sizeof(request);
@@ -150,53 +127,4 @@ TEE_Result qcom_clk_rpm_request(const struct qcom_clk_rpm_resource *id,
 		return res;
 
 	return qcom_rpm_barrier(msg_id, RPM_CLK_TIMEOUT_US);
-}
-
-TEE_Result rail_vote(uint16_t old_corner, uint16_t new_corner)
-{
-	size_t old_idx = 0;
-	size_t new_idx = 0;
-	TEE_Result res = TEE_SUCCESS;
-
-	if (old_corner == new_corner)
-		return TEE_SUCCESS;
-
-	mutex_lock(&rpm_rail.lock);
-	if (!rpm_rail.ready) {
-		res = TEE_ERROR_BAD_STATE;
-		goto out;
-	}
-
-	if (old_corner) {
-		res = rpm_rail_corner_idx(old_corner, &old_idx);
-		if (res)
-			goto out;
-		if (!rpm_rail.votes[old_idx]) {
-			res = TEE_ERROR_BAD_STATE;
-			goto out;
-		}
-	}
-
-	if (new_corner) {
-		res = rpm_rail_corner_idx(new_corner, &new_idx);
-		if (res)
-			goto out;
-	}
-
-	if (new_corner)
-		rpm_rail.votes[new_idx]++;
-	if (old_corner)
-		rpm_rail.votes[old_idx]--;
-
-	res = rpm_rail_apply(rpm_rail_peak());
-	if (res) {
-		if (new_corner)
-			rpm_rail.votes[new_idx]--;
-		if (old_corner)
-			rpm_rail.votes[old_idx]++;
-	}
-
-out:
-	mutex_unlock(&rpm_rail.lock);
-	return res;
 }

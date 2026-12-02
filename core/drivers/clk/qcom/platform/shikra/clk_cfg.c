@@ -19,8 +19,6 @@
 #define QUP_SE_DFS_STATES	8
 #define QUP_SE_MND_WIDTH	16
 
-#define RPM_UNIT_KHZ	QCOM_RPM_FOURCC('K', 'H', 'z', '\0')
-
 static const struct clk_mux_config qup_se_config[] = {
 	{   7372800, SRC_GPLL0_DIV2, 2,  384, 15625, CLK_DFS_NA,
 	  RAIL_VOLTAGE_LEVEL_LOW_SVS },
@@ -76,7 +74,7 @@ static const struct clk_parent_map parent_map_0[] = {
 };
 
 static const struct qcom_clk_rpm_resource rpm_resources[] = {
-	{ "/clk/cnoc", RPM_UNIT_KHZ, QCOM_RPM_CLOCK_1_REQ, 1 },
+	{ "/clk/cnoc", QCOM_RPM_KEY_KHZ, QCOM_RPM_CLOCK_1_REQ, 1 },
 };
 
 #define QUP_SE_RCG(_idx) \
