@@ -207,8 +207,8 @@ static TEE_Result check_chain_sig_algos(const mbedtls_x509_crt *leaf,
 #define PAS_DEFAULT_SAFE_ROOT_INDEX	(PAS_MAX_NUM_ROOT_CERTS - 1)
 
 TEE_Result pas_sig_check_root_cert_index(uint32_t root_cert_sel,
-					 uint32_t activation_list,
-					 uint32_t revocation_list)
+					 uint32_t activation_bitmask,
+					 uint32_t revocation_bitmask)
 {
 	uint32_t mask = GENMASK_32(PAS_MAX_NUM_ROOT_CERTS - 1, 0);
 	uint32_t non_avail = 0;
@@ -216,7 +216,7 @@ TEE_Result pas_sig_check_root_cert_index(uint32_t root_cert_sel,
 	if (root_cert_sel >= PAS_MAX_NUM_ROOT_CERTS)
 		return TEE_ERROR_SECURITY;
 
-	non_avail = (revocation_list & mask) | (~activation_list & mask);
+	non_avail = (revocation_bitmask & mask) | (~activation_bitmask & mask);
 
 	if (__builtin_popcount(non_avail) >= (int)PAS_MAX_NUM_ROOT_CERTS) {
 		if (root_cert_sel == PAS_DEFAULT_SAFE_ROOT_INDEX)
@@ -226,8 +226,8 @@ TEE_Result pas_sig_check_root_cert_index(uint32_t root_cert_sel,
 		return TEE_ERROR_SECURITY;
 	}
 
-	if ((activation_list >> root_cert_sel) & 1U &&
-	    !((revocation_list >> root_cert_sel) & 1U))
+	if ((activation_bitmask >> root_cert_sel) & 1U &&
+	    !((revocation_bitmask >> root_cert_sel) & 1U))
 		return TEE_SUCCESS;
 
 	EMSG("PAS auth: root cert %#"PRIx32" inactive or revoked",

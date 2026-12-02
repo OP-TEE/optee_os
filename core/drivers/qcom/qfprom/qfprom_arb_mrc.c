@@ -80,8 +80,8 @@ TEE_Result qcom_secboot_get_mrc_info(struct qcom_secboot_mrc_info *info)
 
 	/* MRC is off unless the fuses say otherwise: one root, no lists */
 	info->num_roots = 1;
-	info->activation_list = 0;
-	info->revocation_list = 0;
+	info->activation_bitmask = 0;
+	info->revocation_bitmask = 0;
 
 	res = read_sense_reg(SECURE_BOOT_APPS_OFFSET, &val);
 	if (res)
@@ -101,12 +101,12 @@ TEE_Result qcom_secboot_get_mrc_info(struct qcom_secboot_mrc_info *info)
 	res = read_sense_reg(MRC_ACTIVATION_LIST_OFFSET, &val);
 	if (res)
 		return res;
-	info->activation_list = val & MRC_ROOT_CERT_LIST_BMSK;
+	info->activation_bitmask = val & MRC_ROOT_CERT_LIST_BMSK;
 
 	res = read_sense_reg(MRC_REVOCATION_LIST_OFFSET, &val);
 	if (res)
 		return res;
-	info->revocation_list = val & MRC_ROOT_CERT_LIST_BMSK;
+	info->revocation_bitmask = val & MRC_ROOT_CERT_LIST_BMSK;
 
 	info->num_roots = total;
 
@@ -132,8 +132,8 @@ static TEE_Result lock_mrc_region(void)
 
 TEE_Result qcom_secboot_provision_mrc_fuses(void)
 {
-	const uint32_t activation_list = CFG_QCOM_MRC_ACTIVATION_LIST;
-	const uint32_t revocation_list = CFG_QCOM_MRC_REVOCATION_LIST;
+	const uint32_t activation_bitmask = CFG_QCOM_MRC_ACTIVATION_BITMASK;
+	const uint32_t revocation_bitmask = CFG_QCOM_MRC_REVOCATION_BITMASK;
 	TEE_Result res = TEE_ERROR_GENERIC;
 	TEE_Result cleanup_res = TEE_SUCCESS;
 	uint32_t row[2] = { };
@@ -141,18 +141,18 @@ TEE_Result qcom_secboot_provision_mrc_fuses(void)
 	res = qfprom_read_row_locked(MRC_ACTIVATION_LIST_RAW_ADDR,
 				     QFPROM_ADDR_SPACE_RAW, row);
 	if (res) {
-		EMSG("MRC: activation list read failed: %#"PRIx32, res);
+		EMSG("MRC: activation bitmask read failed: %#"PRIx32, res);
 		return res;
 	}
 
 	/* Existing activation must be locked even without new requests. */
-	if (!activation_list && !revocation_list && !row[0])
+	if (!activation_bitmask && !revocation_bitmask && !row[0])
 		return TEE_SUCCESS;
 
-	if (activation_list & ~MRC_ROOT_CERT_LIST_BMSK ||
-	    revocation_list & ~MRC_ROOT_CERT_LIST_BMSK) {
-		EMSG("MRC: activation/revocation list out of range: %#"PRIx32
-		     "/%#"PRIx32, activation_list, revocation_list);
+	if (activation_bitmask & ~MRC_ROOT_CERT_LIST_BMSK ||
+	    revocation_bitmask & ~MRC_ROOT_CERT_LIST_BMSK) {
+		EMSG("MRC: activation/revocation bitmask out of range: %#"PRIx32
+		     "/%#"PRIx32, activation_bitmask, revocation_bitmask);
 		return TEE_ERROR_BAD_PARAMETERS;
 	}
 
@@ -161,18 +161,18 @@ TEE_Result qcom_secboot_provision_mrc_fuses(void)
 		return res;
 
 	/* Antifuse writes only set bits; safe to write the bitmap directly. */
-	row[0] = activation_list;
+	row[0] = activation_bitmask;
 	row[1] = 0;
 	res = qfprom_write_row(MRC_ACTIVATION_LIST_RAW_ADDR, row);
 	if (res) {
-		EMSG("MRC: activation list fuse write failed: %#"PRIx32, res);
+		EMSG("MRC: activation bitmask fuse write fail: %#"PRIx32, res);
 		goto out;
 	}
 
-	row[0] = revocation_list;
+	row[0] = revocation_bitmask;
 	res = qfprom_write_row(MRC_REVOCATION_LIST_RAW_ADDR, row);
 	if (res) {
-		EMSG("MRC: revocation list fuse write failed: %#"PRIx32, res);
+		EMSG("MRC: revocation bitmask fuse write fail: %#"PRIx32, res);
 		goto out;
 	}
 
