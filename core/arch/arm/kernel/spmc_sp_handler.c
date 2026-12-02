@@ -1232,8 +1232,8 @@ ffa_handle_sp_direct_resp(struct thread_smc_1_2_regs *args,
 	if (res) {
 		/* The SP Panicked */
 		ffa_set_error(args, FFA_ABORTED);
-		/* Return error to calling SP */
-		return caller_sp;
+		/* Unwind from the SP that panicked. */
+		return dst;
 	}
 	return dst;
 }
@@ -1256,7 +1256,8 @@ ffa_handle_sp_error(struct thread_smc_1_2_regs *args,
 		caller_sp->caller_fid = 0;
 
 		cpu_spin_lock(&caller_sp->spinlock);
-		caller_sp->state = sp_idle;
+		if (caller_sp->state != sp_dead)
+			caller_sp->state = sp_idle;
 		cpu_spin_unlock(&caller_sp->spinlock);
 
 		if (!dst)
@@ -1265,7 +1266,7 @@ ffa_handle_sp_error(struct thread_smc_1_2_regs *args,
 		res = sp_enter(args, dst);
 		if (res) {
 			ffa_set_error(args, FFA_ABORTED);
-			return caller_sp;
+			return dst;
 		}
 
 		return dst;
