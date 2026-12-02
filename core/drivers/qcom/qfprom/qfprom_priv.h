@@ -10,6 +10,7 @@
 #include <io.h>
 #include <mm/core_mmu.h>
 #include <qfprom_target.h>
+#include <util.h>
 
 #define QFPROM_BLOW_TIMEOUT_US		1000
 #define QFPROM_FEC_REGION_LSB_MAX	32
@@ -108,5 +109,14 @@ TEE_Result qfprom_target_get_pil_arb(uint32_t *version);
  * capacity. Call between qfprom_hw_init() and qfprom_hw_deinit().
  */
 TEE_Result qfprom_target_blow_pil_arb(uint32_t version);
+
+static inline uint32_t unary_mask(uint32_t n)
+{
+	if (n >= 32)
+		return 0xffffffffu;
+	if (!n)
+		return 0;
+	return GENMASK_32(n - 1, 0);
+}
 
 #endif /* __QFPROM_PRIV_H__ */
