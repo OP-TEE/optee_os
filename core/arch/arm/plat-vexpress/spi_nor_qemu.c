@@ -29,7 +29,12 @@
 #define QEMU_SPI_CLK_HZ		24000000
 #define QEMU_SPI_SPEED_HZ	12000000
 
-/* Last 128 KiB of the flash, for the SPI-NOR self tests */
+/* SPI-NOR FS secure storage */
+#define QEMU_SPI_NOR_FS_OFFSET		0x400000
+#define QEMU_SPI_NOR_FS_SIZE		0x100000
+/* Last 256 KiB of the flash, for the store and SPI-NOR self tests */
+#define QEMU_SPI_NOR_FS_TEST_OFFSET	0x1fc0000
+#define QEMU_SPI_NOR_FS_TEST_SIZE	0x20000
 #define QEMU_SPI_NOR_TEST_OFFSET	0x1fe0000
 #define QEMU_SPI_NOR_TEST_SIZE		0x20000
 
@@ -41,12 +46,31 @@ static struct pl022_data spi;
 
 static TEE_Result add_partitions(struct spi_nor *nor)
 {
-	if (IS_ENABLED(CFG_SPI_NOR_EMBEDDED_TEST))
-		return spi_nor_add_partition(nor, "spi-nor-test",
-					     QEMU_SPI_NOR_TEST_OFFSET,
-					     QEMU_SPI_NOR_TEST_SIZE, NULL);
+	TEE_Result res = TEE_SUCCESS;
 
-	return TEE_SUCCESS;
+	if (IS_ENABLED(CFG_SPI_NOR_FS)) {
+		res = spi_nor_add_partition(nor, "optee-fs",
+					    QEMU_SPI_NOR_FS_OFFSET,
+					    QEMU_SPI_NOR_FS_SIZE, NULL);
+		if (res)
+			return res;
+	}
+
+	if (IS_ENABLED(CFG_SPI_NOR_EMBEDDED_TEST) &&
+	    IS_ENABLED(CFG_SPI_NOR_FS)) {
+		res = spi_nor_add_partition(nor, "spinor-fs-test",
+					    QEMU_SPI_NOR_FS_TEST_OFFSET,
+					    QEMU_SPI_NOR_FS_TEST_SIZE, NULL);
+		if (res)
+			return res;
+	}
+
+	if (IS_ENABLED(CFG_SPI_NOR_EMBEDDED_TEST))
+		res = spi_nor_add_partition(nor, "spi-nor-test",
+					    QEMU_SPI_NOR_TEST_OFFSET,
+					    QEMU_SPI_NOR_TEST_SIZE, NULL);
+
+	return res;
 }
 
 /*

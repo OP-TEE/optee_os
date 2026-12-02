@@ -199,8 +199,10 @@ endif
 
 # CFG_QEMU_SPI_NOR drives the secure SPI-NOR flash of QEMU run with
 # "-machine virt,secure=on,secure-spi=on": a PL022 with a 32 MiB flash whose
-# content can be kept in a "-drive if=mtd,index=0" image. With the SPI-NOR
-# self tests, its last 128 KiB is the "spi-nor-test" partition.
+# content can be kept in a "-drive if=mtd,index=0" image. With
+# CFG_SPI_NOR_FS, 1 MiB at 4 MiB is the "optee-fs" partition. With the
+# SPI-NOR self tests, its last 128 KiB is the "spi-nor-test" partition, and
+# with CFG_SPI_NOR_FS the 128 KiB before it is "spinor-fs-test".
 CFG_QEMU_SPI_NOR ?= n
 ifeq ($(CFG_QEMU_SPI_NOR),y)
 $(call force,CFG_PL022,y)
