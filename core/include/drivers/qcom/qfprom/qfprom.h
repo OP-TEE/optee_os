@@ -41,8 +41,8 @@ struct qcom_secboot_device_ids {
 
 struct qcom_secboot_mrc_info {
 	uint32_t num_roots;
-	uint32_t activation_list;
-	uint32_t revocation_list;
+	uint32_t activation_bitmask;
+	uint32_t revocation_bitmask;
 };
 
 /* Read QFPROM row data */
@@ -134,8 +134,8 @@ qcom_secboot_get_mrc_info(struct qcom_secboot_mrc_info *info)
 		return TEE_ERROR_BAD_PARAMETERS;
 
 	info->num_roots = 1;
-	info->activation_list = 0;
-	info->revocation_list = 0;
+	info->activation_bitmask = 0;
+	info->revocation_bitmask = 0;
 
 	return TEE_SUCCESS;
 }

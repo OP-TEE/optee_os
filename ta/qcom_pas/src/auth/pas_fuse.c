@@ -189,8 +189,8 @@ TEE_Result pas_fuse_get_mrc_info(struct pas_fuse_mrc_info *info)
 	}
 
 	info->num_roots = params[0].value.a;
-	info->activation_list = params[1].value.a;
-	info->revocation_list = params[1].value.b;
+	info->activation_bitmask = params[1].value.a;
+	info->revocation_bitmask = params[1].value.b;
 
 	return TEE_SUCCESS;
 }

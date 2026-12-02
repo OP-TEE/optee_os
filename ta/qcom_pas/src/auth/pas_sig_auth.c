@@ -249,8 +249,8 @@ static TEE_Result verify_oem_signature(const struct pas_hash_segment_info *hs,
 
 	if (mrc.num_roots > 1) {
 		res = pas_sig_check_root_cert_index(root_cert_sel,
-						    mrc.activation_list,
-						    mrc.revocation_list);
+						    mrc.activation_bitmask,
+						    mrc.revocation_bitmask);
 		if (res) {
 			EMSG("PAS auth: root cert %#"PRIx32" not usable",
 			     root_cert_sel);

@@ -224,8 +224,8 @@ static TEE_Result get_mrc_info(uint32_t param_types,
 		return res;
 
 	params[0].value.a = info.num_roots;
-	params[1].value.a = info.activation_list;
-	params[1].value.b = info.revocation_list;
+	params[1].value.a = info.activation_bitmask;
+	params[1].value.b = info.revocation_bitmask;
 
 	return TEE_SUCCESS;
 }

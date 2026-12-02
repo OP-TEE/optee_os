@@ -62,8 +62,8 @@ TEE_Result pas_fuse_get_segment_hash_len(uint32_t root_cert_sel,
 
 struct pas_fuse_mrc_info {
 	uint32_t num_roots;
-	uint32_t activation_list;
-	uint32_t revocation_list;
+	uint32_t activation_bitmask;
+	uint32_t revocation_bitmask;
 };
 
 TEE_Result pas_fuse_get_mrc_info(struct pas_fuse_mrc_info *info);
