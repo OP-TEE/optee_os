@@ -547,7 +547,7 @@ CFG_STACK_TMP_EXTRA ?= 0
 # external device tree resides in memory that can be mapped cached.
 #
 # When CFG_EMBED_DTB is enabled, CFG_EMBED_DTB_SOURCE_FILE shall define the
-# relative path of a DTS file located in core/arch/$(ARCH)/dts.
+# relative path of a DTS file located in core/devicetree/dts.
 # The DTS file is compiled into a DTB file which content is embedded in a
 # read-only section of the core.
 ifneq ($(strip $(CFG_EMBED_DTB_SOURCE_FILE)),)

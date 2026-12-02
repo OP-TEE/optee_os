@@ -51,11 +51,11 @@ endef
 $(foreach f, $(SP_PATHS), $(eval $(call process_secure_partition,$(f))))
 
 ifeq ($(CFG_EMBED_DTB),y)
-core-embed-fdt-dts = $(arch-dir)/dts/$(CFG_EMBED_DTB_SOURCE_FILE)
-core-embed-fdt-dtb = $(out-dir)/$(arch-dir)/dts/$(CFG_EMBED_DTB_SOURCE_FILE:.dts=.dtb)
-core-embed-fdt-c = $(out-dir)/$(arch-dir)/dts/$(CFG_EMBED_DTB_SOURCE_FILE:.dts=.c)
+core-embed-fdt-dts = $(devicetree-dir)/dts/$(CFG_EMBED_DTB_SOURCE_FILE)
+core-embed-fdt-dtb = $(out-dir)/$(devicetree-dir)/dts/$(CFG_EMBED_DTB_SOURCE_FILE:.dts=.dtb)
+core-embed-fdt-c = $(out-dir)/$(devicetree-dir)/dts/$(CFG_EMBED_DTB_SOURCE_FILE:.dts=.c)
 gensrcs-y += embedded_secure_dtb
-produce-embedded_secure_dtb = arch/$(ARCH)/dts/$(CFG_EMBED_DTB_SOURCE_FILE:.dts=.c)
+produce-embedded_secure_dtb = devicetree/dts/$(CFG_EMBED_DTB_SOURCE_FILE:.dts=.c)
 depends-embedded_secure_dtb = $(core-embed-fdt-dtb) scripts/bin_to_c.py
 recipe-embedded_secure_dtb = $(PYTHON3) scripts/bin_to_c.py \
 				--bin $(core-embed-fdt-dtb) \
