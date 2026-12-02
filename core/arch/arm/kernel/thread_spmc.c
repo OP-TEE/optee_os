@@ -3103,6 +3103,7 @@ struct mobj_ffa *thread_spmc_populate_mobj_from_rx(uint64_t cookie,
 	unsigned int offs = 0;
 	uint32_t frag_len = 0;
 	uint32_t tot_len = 0;
+	uint32_t exceptions = 0;
 	void *buf = NULL;
 
 	if (use_case == MOBJ_USE_CASE_NS_SHM)
@@ -3118,11 +3119,12 @@ struct mobj_ffa *thread_spmc_populate_mobj_from_rx(uint64_t cookie,
 	 * OP-TEE is only supporting a single mem_region while the
 	 * specification allows for more than one.
 	 */
+	exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
 	buf = spmc_retrieve_req(&retrieve_desc, &tot_len, &frag_len);
 	if (!buf) {
 		EMSG("Failed to retrieve cookie from rx buffer %#"PRIx64,
 		     cookie);
-		return NULL;
+		goto out_unlock;
 	}
 
 	/*
@@ -3163,6 +3165,8 @@ out:
 	/* Release RX buffer after the mem retrieve request. */
 	ffa_simple_call(FFA_RX_RELEASE, 0, 0, 0, 0);
 
+out_unlock:
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
 	return ret;
 }
 
