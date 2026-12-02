@@ -126,6 +126,11 @@ static struct ffa_rxtx my_rxtx __nex_data = {
 };
 #endif
 
+uint16_t thread_spmc_get_endpoint_id(void)
+{
+	return optee_core_lsp.sp_id;
+}
+
 uint32_t thread_spmc_get_ffa_version(void)
 {
 	return my_rxtx.ffa_vers;

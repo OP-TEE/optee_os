@@ -133,6 +133,16 @@ TEE_Result ffa_service_discover(const uint32_t uuid[4],
 	return TEE_SUCCESS;
 }
 
+void ffa_service_call(uint16_t destination, const uint32_t uuid[4],
+		      struct thread_smc_1_2_regs *args)
+{
+	args->a0 = FFA_MSG_SEND_DIRECT_REQ2;
+	args->a1 = (uint32_t)thread_spmc_get_endpoint_id() << 16 | destination;
+	args->a2 = reg_pair_to_64(uuid[1], uuid[0]);
+	args->a3 = reg_pair_to_64(uuid[3], uuid[2]);
+	thread_smccc_1_2(args);
+}
+
 void ffa_service_handle_request(struct thread_smc_1_2_regs *args)
 {
 	const struct ffa_service *service = NULL;

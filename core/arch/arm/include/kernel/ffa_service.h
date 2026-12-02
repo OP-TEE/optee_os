@@ -35,6 +35,10 @@ TEE_Result ffa_service_discover(const uint32_t uuid[4],
 				struct ffa_service_partition *partitions,
 				size_t *count);
 
+/* Send x4-x17 in @args; return the complete FF-A outcome without retrying. */
+void ffa_service_call(uint16_t destination, const uint32_t uuid[4],
+		      struct thread_smc_1_2_regs *args);
+
 /* Called on a secure thread after receiving a Direct Message 2 request. */
 void ffa_service_handle_request(struct thread_smc_1_2_regs *args);
 
