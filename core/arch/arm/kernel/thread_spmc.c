@@ -10,6 +10,7 @@
 #include <initcall.h>
 #include <io.h>
 #include <kernel/dt.h>
+#include <kernel/ffa_memory.h>
 #include <kernel/interrupt.h>
 #include <kernel/notif.h>
 #include <kernel/panic.h>
@@ -22,6 +23,7 @@
 #include <kernel/thread_spmc.h>
 #include <kernel/virtualization.h>
 #include <libfdt.h>
+#include <malloc.h>
 #include <mm/core_mmu.h>
 #include <mm/mobj.h>
 #include <mm/vm.h>
@@ -3216,6 +3218,104 @@ out:
 	}
 
 	return mf;
+}
+
+static TEE_Result spmc_share_region(const struct ffa_mem_transaction_x *request,
+				    uint16_t receiver, uint8_t perm,
+				    const struct ffa_mem_region *region,
+				    uint64_t *cookie)
+{
+	struct thread_smc_args args = {
+		.a0 = FFA_MEM_SHARE_32,
+	};
+	size_t region_size = sizeof(*region);
+	uint32_t exceptions = 0;
+	size_t offs = 0;
+	TEE_Result res = TEE_SUCCESS;
+
+	region_size += region->address_range_count *
+		       sizeof(region->address_range_array[0]);
+
+	exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
+	offs = write_mem_transaction(request, receiver, perm, true);
+	/* Append the composite memory region descriptor to the TX mailbox. */
+	memcpy((uint8_t *)my_rxtx.tx + offs, region, region_size);
+	args.a1 = offs + region_size;
+	args.a2 = args.a1;
+	thread_smccc(&args);
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
+
+	res = ffa_call_result(&args);
+	if (!res)
+		*cookie = reg_pair_to_64(args.a3, args.a2);
+
+	return res;
+}
+
+TEE_Result ffa_memory_share(struct mobj *mobj, uint16_t receiver, uint64_t tag,
+			    bool writable, uint64_t *cookie)
+{
+	struct ffa_mem_transaction_x request = {
+		.sender_id = optee_core_lsp.sp_id,
+		.mem_reg_attr = FFA_NORMAL_MEM_REG_ATTR,
+		.tag = tag,
+	};
+	uint8_t perm = writable ? FFA_MEM_ACC_RW : FFA_MEM_ACC_RO;
+	struct ffa_address_range *range = NULL;
+	struct ffa_mem_region *region = NULL;
+	uint32_t mem_type = 0;
+	paddr_t prev = 0;
+	size_t count = 0;
+	size_t n = 0;
+	TEE_Result res = TEE_SUCCESS;
+
+	if (!mobj_is_nonsec(mobj) || !IS_ALIGNED(mobj->size, SMALL_PAGE_SIZE))
+		return TEE_ERROR_BAD_PARAMETERS;
+	/* The share descriptor advertises write-back cacheable memory. */
+	if (mobj_get_mem_type(mobj, &mem_type) ||
+	    mem_type != TEE_MATTR_MEM_TYPE_CACHED)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	count = mobj->size / SMALL_PAGE_SIZE;
+	if (!count || count > FFA_MEMORY_MAX_PAGES)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	region = calloc(1, sizeof(*region) + count * sizeof(*range));
+	if (!region)
+		return TEE_ERROR_OUT_OF_MEMORY;
+
+	region->total_page_count = count;
+	for (n = 0; n < count; n++) {
+		paddr_t pa = 0;
+
+		/* Use the exact address to reject a partial first page. */
+		res = mobj_get_pa(mobj, n * SMALL_PAGE_SIZE, 0, &pa);
+		if (res)
+			goto out;
+
+		if (!IS_ALIGNED(pa, SMALL_PAGE_SIZE) ||
+		    !core_pbuf_is(CORE_MEM_NON_SEC, pa, SMALL_PAGE_SIZE)) {
+			res = TEE_ERROR_BAD_PARAMETERS;
+			goto out;
+		}
+
+		/* Group consecutive physical pages into one FF-A range. */
+		if (!range || pa <= prev || pa - prev != SMALL_PAGE_SIZE) {
+			range = region->address_range_array +
+				region->address_range_count;
+			region->address_range_count++;
+			range->address = pa;
+		}
+
+		range->page_count++;
+		prev = pa;
+	}
+
+	res = spmc_share_region(&request, receiver, perm, region, cookie);
+
+out:
+	free(region);
+	return res;
 }
 
 static uint32_t get_ffa_version_from_manifest(void *fdt)
