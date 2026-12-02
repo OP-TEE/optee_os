@@ -5,5 +5,7 @@ cflags-y += -Wno-missing-declarations
 
 srcs-y += ashlti3.c
 srcs-y += mulodi4.c
+srcs-y += popcountdi2.c
+srcs-y += popcountsi2.c
 srcs-y += udivmodti4.c
 srcs-y += udivti3.c

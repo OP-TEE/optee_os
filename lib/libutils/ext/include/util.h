@@ -315,6 +315,17 @@ static inline uint64_t set_field_u64(uint64_t reg, uint64_t mask, uint64_t val)
 	return (reg & ~mask) | (mask & (val * (mask & ~(mask - 1))));
 }
 
+/* Number of bits set in @x, using the compiler builtins */
+static inline int popcount32(uint32_t x)
+{
+	return __builtin_popcount(x);
+}
+
+static inline int popcount64(uint64_t x)
+{
+	return __builtin_popcountll(x);
+}
+
 /* Helper function for qsort with standard types */
 void qsort_int(int *aa, size_t n);
 void qsort_uint(unsigned int *aa, size_t n);
