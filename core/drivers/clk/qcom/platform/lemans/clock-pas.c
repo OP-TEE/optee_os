@@ -86,7 +86,7 @@ static const struct hoya_nsp cdsp0 = {
 	.pdc_size = RPMH_PDC_COMPUTE_SIZE,
 	.pdc_sync_reset_bit = PDC_SYNC_RESET_COMPUTE_BIT,
 	.restart_bit = COMPUTESS_RESTART_SS_0_BIT,
-	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA_BIT,
+	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA,
 	.ret_cfg_settle_us = 2000,
 };
 
@@ -101,7 +101,7 @@ static const struct hoya_nsp cdsp1 = {
 	.pdc_size = RPMH_PDC_NSP_SIZE,
 	.pdc_sync_reset_bit = PDC_SYNC_RESET_NSP_BIT,
 	.restart_bit = COMPUTESS_RESTART_SS_1_BIT,
-	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA_BIT,
+	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA,
 };
 
 static const struct hoya_gpdsp gpdsp0 = {
@@ -117,7 +117,7 @@ static const struct hoya_gpdsp gpdsp0 = {
 	.pdc_size = RPMH_PDC_GPDSP0_SIZE,
 	.pdc_sync_reset_bit = PDC_SYNC_RESET_GPDSP0_BIT,
 	.restart_bit = GPDSP_RESTART_SS_0_BIT,
-	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA_BIT,
+	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA,
 };
 
 static const struct hoya_gpdsp gpdsp1 = {
@@ -133,7 +133,7 @@ static const struct hoya_gpdsp gpdsp1 = {
 	.pdc_size = RPMH_PDC_GPDSP1_SIZE,
 	.pdc_sync_reset_bit = PDC_SYNC_RESET_GPDSP1_BIT,
 	.restart_bit = GPDSP_RESTART_SS_1_BIT,
-	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA_BIT,
+	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA,
 };
 
 TEE_Result qcom_clock_enable_pas_processor(enum qcom_clk_group group)
@@ -168,7 +168,7 @@ TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group)
 	case QCOM_CLKS_GPDSP1:
 		return hoya_gpdsp_reset(&gpdsp1);
 	case QCOM_CLKS_LPASS:
-		return hoya_lpass_reset(QDSP6SS_RET_CFG_RET_ARES_ENA_BIT);
+		return hoya_lpass_reset(QDSP6SS_RET_CFG_RET_ARES_ENA);
 	default:
 		return TEE_ERROR_NOT_SUPPORTED;
 	}

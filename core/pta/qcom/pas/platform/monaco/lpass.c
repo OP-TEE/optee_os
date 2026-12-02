@@ -19,8 +19,6 @@
 #define LPASS_PUB_OFFSET		0x00400000
 #define LPASS_MCC_OFFSET		0x008d0000
 
-#define LPASS_QDSP6SS_RET_CFG		(LPASS_PUB_OFFSET + 0x1c)
-
 #define LPASS_EFUSE_Q6SS_EVB_SEL	(LPASS_MCC_OFFSET + 0xb000)
 
 /*
@@ -228,7 +226,7 @@ static TEE_Result lpass_fw_start(struct qcom_pas_data *data)
 		   data->fw_base >> 4);
 	io_write32(base + LPASS_EFUSE_Q6SS_EVB_SEL, 0);
 	/* Keep the retention registers through later core resets */
-	io_write32(base + LPASS_QDSP6SS_RET_CFG, 0);
+	io_write32(base + LPASS_PUB_OFFSET + QDSP6SS_RET_CFG, 0);
 	dsb();
 
 	/* De-assert stop-core, then trigger the boot FSM. */

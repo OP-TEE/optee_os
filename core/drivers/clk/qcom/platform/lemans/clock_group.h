@@ -89,9 +89,6 @@
 #define LPASS_CORE_HM_CC_OFFSET			0x00d00000
 #define LPASS_TOP_CC_OFFSET			0x01000000
 
-/* Offsets within the QDSP6 PUB block (LPASS_PUB_OFFSET). */
-#define LPASS_QDSP6SS_RET_CFG			0x1c
-
 /* Offset within the MCC block (LPASS_MCC_OFFSET). */
 #define LPASS_EFUSE_Q6SS_EVB_SEL		0xb000
 
@@ -175,10 +172,6 @@
 
 /* Offsets within the GDSP_CC block (TURINGGDSP_GDSP_CC_OFFSET). */
 #define TURINGGDSP_Q6SS_AHBS_AON_CBCR		0x10
-
-/* Offsets within the QDSP6 PUB block (TURINGGDSP_PUB_OFFSET). */
-#define TURINGGDSP_QDSP6SS_DBG_CFG		0x18
-#define TURINGGDSP_QDSP6SS_RET_CFG		0x1c
 
 /* Offsets in the core clock-controller block (TURINGGDSP_CORE_CC_OFFSET). */
 #define TURINGGDSP_QDSP6SS_CORE_CMD_RCGR	0x0
