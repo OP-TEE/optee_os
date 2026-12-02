@@ -39,6 +39,10 @@ TEE_Result ffa_service_discover(const uint32_t uuid[4],
 				struct ffa_service_partition *partitions,
 				size_t *count);
 
+/* Send one direct request. */
+TEE_Result ffa_service_call(uint16_t destination, const uint32_t uuid[4],
+			    struct thread_smc_1_2_regs *args);
+
 /* Dispatch a SEND_DIRECT_REQ2 request on the temporary stack. */
 void ffa_service_handle_request(struct thread_smc_1_2_regs *args);
 

@@ -5,10 +5,15 @@
 
 #include <assert.h>
 #include <ffa.h>
+#include <kernel/delay.h>
 #include <kernel/ffa_service.h>
 #include <kernel/thread_spmc.h>
 #include <string.h>
 #include <util.h>
+
+#include "ffa_private.h"
+
+#define FFA_SERVICE_RUN_RETRY_US	50U
 
 #define FFA_PART_INFO_DESC_WORDS	3U
 #define FFA_PART_INFO_EXPECTED_DESC_SIZE \
@@ -129,6 +134,52 @@ TEE_Result ffa_service_discover(const uint32_t uuid[4],
 	} while (start < total);
 
 	*count = total;
+
+	return TEE_SUCCESS;
+}
+
+TEE_Result ffa_service_call(uint16_t destination, const uint32_t uuid[4],
+			    struct thread_smc_1_2_regs *args)
+{
+	uint16_t source = thread_spmc_get_endpoint_id();
+	uint32_t target = 0;
+
+	args->a0 = FFA_MSG_SEND_DIRECT_REQ2;
+	args->a1 = SHIFT_U32(source, 16) | destination;
+	args->a2 = reg_pair_to_64(uuid[1], uuid[0]);
+	args->a3 = reg_pair_to_64(uuid[3], uuid[2]);
+
+	for (;;) {
+		thread_smccc_1_2(args);
+
+		if (args->a0 == FFA_INTERRUPT ||
+		    args->a0 == FFA_MSG_YIELD) {
+			/* Resume the interrupted or yielding context. */
+			target = args->a1;
+			if (!target)
+				return TEE_ERROR_COMMUNICATION;
+		} else if (args->a0 == FFA_ERROR) {
+			TEE_Result res = TEE_SUCCESS;
+
+			res = ffa_call_result(&args->arg11);
+			/* Retry only FFA_RUN while the target is busy. */
+			if (!target || res != TEE_ERROR_BUSY)
+				return res;
+
+			udelay(FFA_SERVICE_RUN_RETRY_US);
+		} else {
+			break;
+		}
+
+		*args = (struct thread_smc_1_2_regs){
+			.a0 = FFA_RUN,
+			.a1 = target,
+		};
+	}
+
+	if (args->a0 != FFA_MSG_SEND_DIRECT_RESP2 ||
+	    FFA_SRC(args->a1) != destination || FFA_DST(args->a1) != source)
+		return TEE_ERROR_COMMUNICATION;
 
 	return TEE_SUCCESS;
 }
