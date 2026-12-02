@@ -3275,6 +3275,26 @@ out:
 	return res;
 }
 
+TEE_Result ffa_memory_relinquish(struct mobj *mobj)
+{
+	uint32_t exceptions = 0;
+	uint64_t cookie = 0;
+	TEE_Result res = TEE_SUCCESS;
+
+	res = mobj_ffa_mem_check_relinquish(mobj);
+	if (res)
+		return res;
+
+	cookie = mobj_get_cookie(mobj);
+	exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
+	res = ffa_to_tee_result(spmc_relinquish_cookie(cookie));
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
+	if (!res)
+		mobj_put(mobj);
+
+	return res;
+}
+
 static TEE_Result spmc_share_region(const struct ffa_mem_transaction_x *request,
 				    uint16_t receiver, uint8_t perm,
 				    const struct ffa_mem_region *region,

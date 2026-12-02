@@ -286,6 +286,7 @@ void mobj_ffa_spmc_delete(struct mobj_ffa *mobj);
 
 struct mobj *mobj_ffa_mem_alloc(uint64_t cookie, unsigned int num_pages,
 				struct mobj_ffa **mf);
+TEE_Result mobj_ffa_mem_check_relinquish(struct mobj *mobj);
 #endif
 
 uint64_t mobj_ffa_get_cookie(struct mobj_ffa *mobj);

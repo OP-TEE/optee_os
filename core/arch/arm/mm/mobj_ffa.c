@@ -1046,6 +1046,19 @@ static const struct mobj_ops mobj_ffa_mem_ops = {
 	.dec_map = ffa_shm_dec_map,
 };
 
+TEE_Result mobj_ffa_mem_check_relinquish(struct mobj *mobj)
+{
+	if (!mobj || mobj->ops != &mobj_ffa_mem_ops ||
+	    mobj_get_cookie(mobj) == OPTEE_MSG_FMEM_INVALID_GLOBAL_ID)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	if (refcount_val(&mobj->refc) != 1 ||
+	    refcount_val(&to_mobj_ffa_shm(mobj)->mapcount))
+		return TEE_ERROR_BUSY;
+
+	return TEE_SUCCESS;
+}
+
 struct mobj *mobj_ffa_mem_alloc(uint64_t cookie, unsigned int num_pages,
 				struct mobj_ffa **mf)
 {
