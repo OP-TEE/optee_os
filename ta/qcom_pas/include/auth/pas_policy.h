@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <tee_api_types.h>
 
+#define SECBOOT_MPSS_SW_TYPE	0x02
 #define SECBOOT_ADSP_SW_TYPE	0x04
 #define SECBOOT_IRIS_SW_TYPE	0x0E
 #define SECBOOT_TURING_SW_TYPE	0x17
