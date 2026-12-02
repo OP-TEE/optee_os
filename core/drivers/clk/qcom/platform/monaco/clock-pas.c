@@ -24,8 +24,8 @@ register_phys_mem(MEM_AREA_IO_NSEC, ROUNDDOWN(TCSR_SPARE_RG63_WO_1,
 		  SMALL_PAGE_SIZE);
 
 /* QDSP6SS_RET_CFG bits set before a restart */
-#define RET_CFG_ARES	(QDSP6SS_RET_CFG_RET_ARES_ENA_BIT | \
-			 QDSP6SS_RET_CFG_NRET_ARES_ENA_BIT)
+#define RET_CFG_ARES	(QDSP6SS_RET_CFG_RET_ARES_ENA | \
+			 QDSP6SS_RET_CFG_NRET_ARES_ENA)
 
 /* Lucid-EVO PLL register offsets, relative to the PLL register block base */
 static const struct qcom_pll_offsets lucid_evo_pll_offsets = {
