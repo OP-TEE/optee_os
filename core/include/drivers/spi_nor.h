@@ -202,4 +202,17 @@ spi_nor_find_partition(const char *label __unused)
 }
 #endif /* CFG_DRIVERS_SPI_NOR */
 
+#ifdef CFG_SPI_NOR_EMBEDDED_TEST
+/*
+ * spi_nor_self_test() - SFDP parser tests, and flash tests that erase and
+ *	program the "spi-nor-test" partition if a flash declares one
+ */
+TEE_Result spi_nor_self_test(void);
+#else
+static inline TEE_Result spi_nor_self_test(void)
+{
+	return TEE_SUCCESS;
+}
+#endif
+
 #endif /* __DRIVERS_SPI_NOR_H */
