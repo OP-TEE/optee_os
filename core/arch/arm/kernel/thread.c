@@ -282,7 +282,7 @@ void thread_alloc_and_run(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3,
 			       thread_std_smc_entry, 0);
 }
 
-#ifdef CFG_SECURE_PARTITION
+#if defined(CFG_SECURE_PARTITION) || defined(CFG_FFA_SERVICE)
 static void init_regs_spmc(struct thread_ctx *thread,
 			   const struct thread_smc_1_2_regs *args, void *pc)
 {
@@ -320,7 +320,7 @@ void thread_ffa_alloc_and_run(struct thread_smc_1_2_regs *args, void *entry,
 	thread_resume(&thread->regs);
 	panic();
 }
-#endif
+#endif /* defined(CFG_SECURE_PARTITION) || defined(CFG_FFA_SERVICE). */
 
 #ifdef ARM32
 static void copy_a0_to_a3(struct thread_ctx_regs *regs, uint32_t a0,
