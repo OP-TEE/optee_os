@@ -120,6 +120,11 @@ TEE_Result mbox_send_sync(const struct mbox_chan *handle, void *req);
 TEE_Result mbox_recv_sync(const struct mbox_chan *handle, void *req);
 
 #ifdef CFG_DT
+/*
+ * A consumer that fails to probe must release any channels it acquired,
+ * including when returning TEE_ERROR_DEFER_DRIVER_INIT, so a probe retry can
+ * acquire them again.
+ */
 /**
  * @brief Request a mailbox channel from the "mboxes" device tree property.
  *
