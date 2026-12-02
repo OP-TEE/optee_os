@@ -14,7 +14,7 @@ CFG_QCOM_HWKM ?= y
 CFG_QCOM_PAS_PTA ?= y
 
 ifeq ($(CFG_QCOM_PAS_PTA),y)
-CFG_RESERVED_VASPACE_SIZE ?= (60 * 1024 * 1024)
+CFG_RESERVED_VASPACE_SIZE ?= (128 * 1024 * 1024)
 CFG_IN_TREE_EARLY_TAS += qcom_pas/cff7d191-7ca0-4784-af13-48223b9a4fbe
 CFG_QCOM_PAS_AUTH ?= y
 endif
@@ -34,3 +34,11 @@ CFG_QCOM_RPM_CLIENT ?= y
 ifeq ($(CFG_QCOM_RPM_CLIENT),y)
 $(call force,CFG_QCOM_RPM_TRANSPORT_GLINK,y)
 endif
+
+# Enable SMEM support
+CFG_QCOM_SMEM ?= y
+
+# Enable Chipinfo support
+CFG_QCOM_CHIPINFO ?= y
+
+CFG_QCOM_XPU_TFA ?= y

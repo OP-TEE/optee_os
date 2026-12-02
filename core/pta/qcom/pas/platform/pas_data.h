@@ -8,9 +8,17 @@
 #define _PAS_DATA_H_
 
 #include <drivers/clk_qcom.h>
+#include <drivers/qcom/xpu/xpu_tfa.h>
 #include <mm/core_memprot.h>
 #include <stdbool.h>
 #include <stdint.h>
+
+/* Which VM currently owns the XPU-protected firmware region. */
+enum pas_xpu_owner {
+	PAS_XPU_HLOS = 0,	/* Linux, the state before verification */
+	PAS_XPU_TZ,		/* OP-TEE, while the image is verified */
+	PAS_XPU_SUBSYS,		/* the subsystem's own VMs, while it runs */
+};
 
 struct qcom_pas_data {
 	uint32_t pas_id;
@@ -28,6 +36,14 @@ struct qcom_pas_data {
 	enum teecore_memtypes map_type;
 	/* Private data of the subsystem, interpreted by its ops, or NULL. */
 	void *subsystem_data;
+	/*
+	 * VMs (and their permissions) that own the firmware region while the
+	 * subsystem runs, or NULL if the region is not XPU-protected.
+	 */
+	const struct xpu_tfa_vm_perm *xpu_vms;
+	size_t xpu_vm_count;
+	/* Current owner of [fw_base, fw_base + fw_size) */
+	enum pas_xpu_owner xpu_owner;
 };
 
 #endif /* _PAS_DATA_H_ */

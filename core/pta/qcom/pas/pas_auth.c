@@ -15,6 +15,7 @@
 #include <util.h>
 
 #include "pas_subsys.h"
+#include "pas_xpu.h"
 
 #define MAX_HASH_SIZE			48U
 
@@ -222,17 +223,6 @@ TEE_Result pas_platform_verify_image(uint32_t pas_id,
 		return TEE_ERROR_SECURITY;
 	}
 
-	/*
-	 * TOCTOU protection for the carveout is expected to come from
-	 * the kernel's MMU/SMMU configuration.
-	 */
-	fw_va = core_mmu_add_mapping(MEM_AREA_RAM_NSEC, fw->base, fw_size);
-	if (!fw_va) {
-		EMSG("PAS auth: can't map carveout %#"PRIxPA"/%#"PRIx32,
-		     fw->base, fw_size);
-		return TEE_ERROR_GENERIC;
-	}
-
 	switch (hash->entry_size) {
 	case TEE_SHA256_HASH_SIZE:
 		ctx.hash_algo = TEE_ALG_SHA256;
@@ -241,7 +231,27 @@ TEE_Result pas_platform_verify_image(uint32_t pas_id,
 		ctx.hash_algo = TEE_ALG_SHA384;
 		break;
 	default:
-		res = TEE_ERROR_NOT_SUPPORTED;
+		return TEE_ERROR_NOT_SUPPORTED;
+	}
+
+	/*
+	 * For a subsystem with XPU-protected firmware, take the carveout away
+	 * from Linux while it is verified, which prevents the image changing
+	 * after it was hashed. Otherwise TOCTOU protection for the carveout is
+	 * expected to come from the kernel's MMU/SMMU configuration.
+	 *
+	 * On success TZ keeps the carveout until auth_and_reset() assigns it to
+	 * the subsystem. On failure it goes back to Linux.
+	 */
+	res = pas_xpu_lock_for_verify(data);
+	if (res)
+		return res;
+
+	fw_va = core_mmu_add_mapping(MEM_AREA_RAM_NSEC, fw->base, fw_size);
+	if (!fw_va) {
+		EMSG("PAS auth: can't map carveout %#"PRIxPA"/%#"PRIx32,
+		     fw->base, fw_size);
+		res = TEE_ERROR_GENERIC;
 		goto out;
 	}
 
@@ -255,8 +265,16 @@ TEE_Result pas_platform_verify_image(uint32_t pas_id,
 
 	res = verify_segments(&ctx);
 out:
-	if (core_mmu_remove_mapping(MEM_AREA_RAM_NSEC, fw_va, fw_size))
+	if (fw_va && core_mmu_remove_mapping(MEM_AREA_RAM_NSEC, fw_va, fw_size))
 		EMSG("PAS auth: failed to unmap carveout");
+
+	if (res && data->xpu_owner == PAS_XPU_TZ) {
+		TEE_Result rc = pas_xpu_release_to_hlos(data);
+
+		if (rc)
+			EMSG("PAS auth: XPU release to HLOS failed: %#"PRIx32,
+			     rc);
+	}
 
 	return res;
 }
