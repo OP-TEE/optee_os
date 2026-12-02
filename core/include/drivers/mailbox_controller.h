@@ -27,19 +27,24 @@ struct mbox_controller;
 /*
  * struct mbox_controller_ops - service functions provided by a mailbox
  * controller. These operations are called by the mailbox framework to
- * implement the service on the controller.
+ * implement the service on the controller. request_channel and
+ * free_channel are called from thread context only. send_sync and
+ * recv_sync are called in the context of the consumer, possibly with
+ * exceptions masked, without any lock held by the framework: they must
+ * not sleep. The consumer serializes the calls on a channel.
  */
 struct mbox_controller_ops {
 	/**
 	 * @brief Get a channel of the controller.
 	 *
-	 * @controller: Pointer to the mailbox controller.
+	 * @controller: Pointer to the mailbox controller. The framework holds
+	 *		the controller mutex while this operation runs, the
+	 *		operation may sleep.
 	 * @args: Controller-specific channel specifier cells.
 	 * @args_count: Number of cells in @args.
 	 * @chan: Receives the controller-owned channel handle. The framework
-	 *	  sets the controller of the channel. A channel already granted
-	 *	  to a consumer is reported as TEE_ERROR_BUSY by the framework,
-	 *	  without calling free_channel.
+	 *	  sets the controller of the channel. Controllers should check
+	 *	  the channel's acquired state before performing side effects.
 	 *
 	 * @retval: TEE_ERROR_BAD_PARAMETERS for incorrect specifier.
 	 * @retval: TEE_ERROR_ITEM_NOT_FOUND if no channel matches @args.
@@ -52,18 +57,23 @@ struct mbox_controller_ops {
 	/**
 	 * @brief Release a channel obtained with request_channel (optional).
 	 *
-	 * @chan: Pointer to mbox channel handle, not used after the call.
+	 * @chan: Pointer to mbox channel handle, not used after the call. The
+	 *	  framework holds the controller mutex until this operation
+	 *	  returns, the operation may sleep.
 	 */
 	void (*free_channel)(struct mbox_chan *chan);
 
 	/**
 	 * @brief Send an outgoing mailbox message (mandatory).
 	 *
+	 * May wait for the remote, for a time the controller bounds.
+	 *
 	 * @chan: Pointer to mbox channel handle.
 	 * @req: Pointer to outgoing mbox request.
 	 *
 	 * @retval: TEE_ERROR_BAD_PARAMETERS for incorrect param.
 	 * @retval: TEE_ERROR_BUSY if remote not ready for reception.
+	 * @retval: TEE_ERROR_TIMEOUT if it waited and the remote did not reply.
 	 * @retval: TEE_SUCCESS if send is success.
 	 */
 	TEE_Result (*send_sync)(const struct mbox_chan *chan, void *req);
@@ -71,11 +81,15 @@ struct mbox_controller_ops {
 	/**
 	 * @brief Receive an incoming mailbox message (optional).
 	 *
+	 * May wait for a message, for a time the controller bounds.
+	 *
 	 * @chan: Pointer to mbox channel handle.
 	 * @req: Pointer to incoming mbox request.
 	 *
 	 * @retval: TEE_ERROR_BAD_PARAMETERS for incorrect param.
-	 * @retval: TEE_ERROR_NO_DATA if no message is available.
+	 * @retval: TEE_ERROR_NO_DATA if it does not wait and no message is
+	 *	    available.
+	 * @retval: TEE_ERROR_TIMEOUT if it waited and no message arrived.
 	 * @retval: TEE_SUCCESS if receive is success.
 	 */
 	TEE_Result (*recv_sync)(const struct mbox_chan *chan, void *req);
@@ -85,14 +99,12 @@ struct mbox_controller_ops {
  * struct mbox_chan - Mailbox channel handle
  *
  * @controller: Mailbox controller owning the channel, set by the framework
- *	      when the channel is requested
- * @lock: Protects @requested
- * @requested: Channel granted to a consumer, managed by the framework
+ *	      when the channel is acquired
+ * @acquired: Channel granted to a consumer, managed by the framework
  */
 struct mbox_chan {
 	struct mbox_controller *controller;
-	unsigned int lock;
-	bool requested;
+	bool acquired;
 };
 
 /**
@@ -114,8 +126,7 @@ struct mbox_controller_desc {
  *
  * @retval: Return TEE_SUCCESS on success or error return code.
  *
- * The @desc reference is used by the mailbox framework, possibly from
- * interrupt execution contexts.
+ * The mailbox framework keeps the @desc reference.
  */
 TEE_Result mbox_controller_register(struct mbox_controller **controller,
 				    const struct mbox_controller_desc *desc);

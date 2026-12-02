@@ -7,7 +7,7 @@
 #include <drivers/mailbox.h>
 #include <drivers/mailbox_controller.h>
 #include <kernel/dt_driver.h>
-#include <kernel/spinlock.h>
+#include <kernel/mutex.h>
 #include <libfdt.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -19,6 +19,7 @@
  */
 struct mbox_controller {
 	const struct mbox_controller_desc *desc;
+	struct mutex lock;
 };
 
 /*
@@ -44,7 +45,7 @@ static TEE_Result mbox_chan_check_transfer(const struct mbox_chan *chan,
 	if (!mbox_chan_is_valid(chan) || !req)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	if (!chan->requested)
+	if (!chan->acquired)
 		return TEE_ERROR_BAD_STATE;
 
 	return TEE_SUCCESS;
@@ -71,6 +72,7 @@ static TEE_Result mbox_controller_register_internal(
 
 	/* Fill controller */
 	controller->desc = desc;
+	mutex_init(&controller->lock);
 
 	return TEE_SUCCESS;
 }
@@ -102,7 +104,6 @@ TEE_Result mbox_request_channel(struct mbox_controller *controller,
 {
 	const struct mbox_controller_ops *ops = NULL;
 	TEE_Result res = TEE_ERROR_GENERIC;
-	uint32_t exceptions = 0;
 	bool busy = false;
 
 	if (!controller || !controller->desc || !controller->desc->ops ||
@@ -111,20 +112,24 @@ TEE_Result mbox_request_channel(struct mbox_controller *controller,
 
 	ops = controller->desc->ops;
 	*chan = NULL;
+	mutex_lock(&controller->lock);
 	res = ops->request_channel(controller, args, args_count, chan);
-	if (res)
+	if (res) {
+		mutex_unlock(&controller->lock);
 		return res;
+	}
 
-	if (!*chan)
+	if (!*chan) {
+		mutex_unlock(&controller->lock);
 		return TEE_ERROR_BAD_STATE;
+	}
 
-	exceptions = cpu_spin_lock_xsave(&(*chan)->lock);
-	busy = (*chan)->requested;
+	busy = (*chan)->acquired;
 	if (!busy) {
-		(*chan)->requested = true;
+		(*chan)->acquired = true;
 		(*chan)->controller = controller;
 	}
-	cpu_spin_unlock_xrestore(&(*chan)->lock, exceptions);
+	mutex_unlock(&controller->lock);
 
 	if (busy) {
 		*chan = NULL;
@@ -136,24 +141,24 @@ TEE_Result mbox_request_channel(struct mbox_controller *controller,
 
 void mbox_free_channel(struct mbox_chan *chan)
 {
+	struct mbox_controller *controller = NULL;
 	const struct mbox_controller_ops *ops = NULL;
-	uint32_t exceptions = 0;
-	bool requested = false;
 
 	if (!mbox_chan_is_valid(chan))
 		return;
 
-	exceptions = cpu_spin_lock_xsave(&chan->lock);
-	requested = chan->requested;
-	chan->requested = false;
-	cpu_spin_unlock_xrestore(&chan->lock, exceptions);
-
-	if (!requested)
+	controller = chan->controller;
+	mutex_lock(&controller->lock);
+	if (!chan->acquired) {
+		mutex_unlock(&controller->lock);
 		return;
+	}
 
-	ops = chan->controller->desc->ops;
+	ops = controller->desc->ops;
+	chan->acquired = false;
 	if (ops->free_channel)
 		ops->free_channel(chan);
+	mutex_unlock(&controller->lock);
 }
 
 TEE_Result mbox_send_sync(const struct mbox_chan *handle, void *req)

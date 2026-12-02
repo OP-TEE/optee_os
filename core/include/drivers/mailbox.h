@@ -7,6 +7,14 @@
  * @file
  *
  * @brief inter-processor mailbox communication framework.
+ *
+ * Channel acquisition and release are called from thread context only:
+ * they take a mutex and the controller operations they run may sleep.
+ * Send and receive take no lock in the framework and can be called with
+ * exceptions masked: the consumer serializes the calls on its channel.
+ * Controller drivers implement them without sleeping and, when they wait
+ * for the remote, poll with a bounded timeout. Waiting while sleeping is
+ * left to a future asynchronous API.
  */
 
 #ifndef __DRIVERS_MAILBOX_H
@@ -36,7 +44,10 @@ struct mbox_controller;
  * this call; a provider retaining the specifier must copy it.
  *
  * A channel is granted to a single consumer until it is released with
- * mbox_free_channel().
+ * mbox_free_channel(). The controller's request and free operations are
+ * serialized by the framework with a mutex, hence this function may sleep
+ * and must not be called from an atomic context (interrupt handler or
+ * spinlock held).
  *
  * @retval: TEE_ERROR_BUSY if the channel is already granted.
  * @retval: TEE_SUCCESS on success.
@@ -52,6 +63,8 @@ TEE_Result mbox_request_channel(struct mbox_controller *controller,
  * @chan: Channel handle obtained with mbox_request_channel(). The handle
  *	  must not be used after the call. Releasing a channel not granted
  *	  has no effect.
+ *
+ * This function may sleep and must not be called from an atomic context.
  */
 void mbox_free_channel(struct mbox_chan *chan);
 
@@ -62,12 +75,19 @@ void mbox_free_channel(struct mbox_chan *chan);
  * also report a result in @req, for instance when the send operation is a
  * request/response transaction.
  *
+ * The controller driver defines whether the call waits for the remote
+ * and bounds the time it waits. The call can be done with exceptions
+ * masked; the exceptions then stay masked while the controller polls, up
+ * to its timeout. The consumer serializes the calls on the channel and
+ * must not release the channel while a call is in progress.
+ *
  * @handle: Pointer to mbox channel handle.
  * @req: Pointer to the mailbox request to send.
  *
  * @retval: TEE_ERROR_BUSY if the remote is not ready for reception.
+ * @retval: TEE_ERROR_TIMEOUT if the call waited and the remote did not reply.
  * @retval: TEE_ERROR_BAD_PARAMETERS if there was a bad parameter.
- * @retval: TEE_ERROR_BAD_STATE if the channel is not requested.
+ * @retval: TEE_ERROR_BAD_STATE if the channel is not acquired.
  * @retval: TEE_SUCCESS on success.
  * @retval: Another error code reported by the controller driver.
  */
@@ -79,13 +99,21 @@ TEE_Result mbox_send_sync(const struct mbox_chan *handle, void *req);
  * This API consumes the incoming message if any. The format of @req is
  * defined by the controller driver.
  *
+ * The controller driver defines whether the call waits for a message
+ * and bounds the time it waits. The call can be done with exceptions
+ * masked; the exceptions then stay masked while the controller polls, up
+ * to its timeout. The consumer serializes the calls on the channel and
+ * must not release the channel while a call is in progress.
+ *
  * @handle: Pointer to mbox channel handle.
  * @req: Pointer to the mailbox request filled with the received message.
  *
- * @retval: TEE_ERROR_NO_DATA when no message is available.
+ * @retval: TEE_ERROR_NO_DATA if the call does not wait and no message is
+ *	    available.
+ * @retval: TEE_ERROR_TIMEOUT if the call waited and no message arrived.
  * @retval: TEE_ERROR_NOT_SUPPORTED if the controller cannot receive.
  * @retval: TEE_ERROR_BAD_PARAMETERS if there was a bad parameter.
- * @retval: TEE_ERROR_BAD_STATE if the channel is not requested.
+ * @retval: TEE_ERROR_BAD_STATE if the channel is not acquired.
  * @retval: TEE_SUCCESS on success.
  * @retval: Another error code reported by the controller driver.
  */
