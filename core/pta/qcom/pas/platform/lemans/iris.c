@@ -8,13 +8,6 @@
 #include "iris.h"
 #include "pas_iris.h"
 
-#define WRAPPER_SEC_CSR1			0x000b1084
-#define WRAPPER_SEC_CSR7			0x000b109c
-#define SS_TZ_SEC_THRESHOLD_AV1			0x000c202c
-
-/* AV1 secure session threshold the stock firmware programs on Lemans */
-#define IRIS_SEC_AV1_THRESHOLD			1280
-
 /* Written before every release, resume included */
 static TEE_Result iris_program_sec_session(vaddr_t base)
 {

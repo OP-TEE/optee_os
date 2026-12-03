@@ -21,6 +21,7 @@
 #define SS_TZ_SEC_THRESHOLD_NON_VCL_H264	0x000c201c
 #define SS_TZ_SEC_THRESHOLD_NON_VCL_MP2		0x000c2020
 #define SS_TZ_SEC_DS_THRESHOLD			0x000c2024
+#define SS_TZ_SEC_THRESHOLD_AV1			0x000c202c
 #define SS_TZ_SEC_SID_0_SECURE_OVERRIDE		0x000c2040
 #define SS_TZ_SEC_SID_1_SECURE_OVERRIDE		0x000c2044
 #define SS_TZ_SEC_SID_2_SECURE_OVERRIDE		0x000c2048
@@ -48,6 +49,21 @@
 #define IRIS_SEC_HEVC_NON_VCL_THRESHOLD		3800
 #define IRIS_SEC_H264_NON_VCL_THRESHOLD		12600
 #define IRIS_SEC_MP2_NON_VCL_THRESHOLD		1600
+#define IRIS_SEC_AV1_THRESHOLD			1280
+
+/* Wrapper secure registers, as offsets from IRIS_BASE */
+#define WRAPPER_SEC_CSR1			0x000b1084
+#define WRAPPER_SEC_CSR7			0x000b109c
+
+/*
+ * Content protection (CP) windows in the device address space of the core,
+ * end exclusive: the CP window starts at 0 and holds the firmware, the CP
+ * non-pixel window lies inside it, above the firmware. This is the layout
+ * Linux passes to the stock firmware for SC7280 and SM8550 (SA8775P).
+ */
+#define IRIS_CP_END			0x25800000
+#define IRIS_CP_NONPIX_START		0x01000000
+#define IRIS_CP_NONPIX_END		0x25800000
 
 /*
  * struct pas_iris_seed : seed segment of the video firmware image being
