@@ -253,6 +253,28 @@ verify_identity_auth(struct ck_token *token __unused,
 }
 #endif /* CFG_PKCS11_TA_AUTH_TEE_IDENTITY */
 
+#if defined(CFG_PKCS11_TA_HUK_DERIVED_KEY)
+enum pkcs11_rc huk_derived_key_prepare(struct ck_token *token,
+				       struct obj_attrs **attrs);
+enum pkcs11_rc huk_derived_key_provision(struct ck_token *token,
+					 struct obj_attrs *attrs);
+#else
+static inline enum pkcs11_rc
+huk_derived_key_prepare(struct ck_token *token __unused,
+			struct obj_attrs **attrs)
+{
+	*attrs = NULL;
+	return PKCS11_CKR_OK;
+}
+
+static inline enum pkcs11_rc
+huk_derived_key_provision(struct ck_token *token __unused,
+			  struct obj_attrs *attrs __unused)
+{
+	return PKCS11_CKR_OK;
+}
+#endif /* CFG_PKCS11_TA_HUK_DERIVED_KEY */
+
 /* Token persistent objects */
 enum pkcs11_rc create_object_uuid(struct ck_token *token,
 				  struct pkcs11_object *obj);
