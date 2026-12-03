@@ -16,3 +16,4 @@ srcs-y += processing_symm.c
 srcs-y += sanitize_object.c
 srcs-y += serializer.c
 srcs-y += token_capabilities.c
+srcs-$(CFG_PKCS11_TA_HUK_DERIVED_KEY) += token_huk_import.c
