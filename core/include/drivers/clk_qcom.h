@@ -8,11 +8,16 @@
 #define _CLK_QCOM_H_
 
 #include <drivers/clk.h>
+#include <mm/core_memprot.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <tee_api_types.h>
 #include <types_ext.h>
 #include <util.h>
+
+/* Core VA of a registered or mapped MMIO range, 0 if there is none. */
+#define QCOM_IO_VA(phys, size) \
+	((vaddr_t)phys_to_virt_io((phys), (size)))
 
 #define REG_POLL_TIMEOUT(_addr, _timeout_us, _delay_us, _retp, _match)	\
 	do {								\
