@@ -13,6 +13,14 @@ CFG_PKCS11_TA_TOKEN_COUNT ?= 3
 # When enabled, embed support for object checksum value computation
 CFG_PKCS11_TA_CHECK_VALUE_ATTRIBUTE ?= y
 
+# When enabled, C_InitToken provisions the token with a private, sensitive and
+# non-extractable AES-256 secret key labelled "HUK derived key", which can only
+# wrap, unwrap and derive keys. Keys it unwraps are sensitive and not
+# extractable. The key value is derived from the hardware unique key (HUK): it
+# is unique per device and per token, and the same after each
+# re-initialization of the token.
+CFG_PKCS11_TA_HUK_DERIVED_KEY ?= n
+
 # When enabled, embed support for CKM_RSA_X_509 (a.k.a. Raw RSA) ciphering
 # and authentication. The feature can be needed for some TLS v1.2 connections.
 # Raw RSA can be unsafe if client uses a weak clear data padding scheme.

@@ -831,6 +831,7 @@ enum pkcs11_rc entry_ck_token_initialize(uint32_t ptypes, TEE_Param *params)
 	uint32_t pin_size = 0;
 	void *pin = NULL;
 	struct pkcs11_object *obj = NULL;
+	struct obj_attrs *huk_key_attrs = NULL;
 
 	if (ptypes != exp_pt)
 		return PKCS11_CKR_ARGUMENTS_BAD;
@@ -933,6 +934,11 @@ enum pkcs11_rc entry_ck_token_initialize(uint32_t ptypes, TEE_Param *params)
 	}
 
 inited:
+	/* Derive the HUK key while a failure can still leave the token as is */
+	rc = huk_derived_key_prepare(token, &huk_key_attrs);
+	if (rc)
+		return rc;
+
 	/* Make sure SO PIN counters are zeroed */
 	token->db_main->flags &= ~(PKCS11_CKFT_SO_PIN_COUNT_LOW |
 				   PKCS11_CKFT_SO_PIN_FINAL_TRY |
@@ -963,6 +969,13 @@ inited:
 
 		cleanup_persistent_object(obj, token);
 	}
+
+	/*
+	 * As for the object removal above, the token state is already
+	 * committed and can't be left without its HUK derived key.
+	 */
+	if (huk_key_attrs && huk_derived_key_provision(token, huk_key_attrs))
+		TEE_Panic(0);
 
 	IMSG("PKCS11 token %"PRIu32": initialized", token_id);
 
