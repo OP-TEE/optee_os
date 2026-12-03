@@ -13,10 +13,6 @@
 #include <types_ext.h>
 #include <util.h>
 
-/* Core VA of a registered or mapped MMIO range, 0 if there is none. */
-#define QCOM_IO_VA(phys, size) \
-	((vaddr_t)phys_to_virt_io((phys), (size)))
-
 /*
  * QDSP6 subsystem clock and reset sequences shared by the hoya chips with
  * Lucid-EVO Q6 PLLs (Lemans, Monaco). Offsets are relative to the subsystem
