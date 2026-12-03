@@ -142,6 +142,10 @@ enum pkcs11_rc setup_so_identity_auth_from_client(struct ck_token *token)
 		return PKCS11_CKR_PIN_INVALID;
 	}
 
+	/* Do not implicitly enroll an unauthenticated client as SO. */
+	if (identity.login == TEE_LOGIN_PUBLIC)
+		return PKCS11_CKR_PIN_INCORRECT;
+
 	TEE_MemMove(&token->db_main->so_identity, &identity, sizeof(identity));
 	token->db_main->flags |= PKCS11_CKFT_PROTECTED_AUTHENTICATION_PATH;
 
