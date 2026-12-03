@@ -3,10 +3,10 @@
  * Copyright (C) 2024, STMicroelectronics
  */
 #include <drivers/mailbox.h>
-#include <config.h>
 #include <drivers/mailbox_controller.h>
 #include <inttypes.h>
 #include <kernel/mutex.h>
+#include <kernel/spinlock.h>
 #include <pta_invoke_tests.h>
 #include <string.h>
 #include <trace.h>
@@ -405,47 +405,35 @@ static TEE_Result test_sync_driver_error(void)
 }
 
 /*
- * Blocking receive: the two following functions are invoked concurrently, the
- * receiver may be started first or after the sender.
+ * Send and receive must not need thread context: the framework takes no lock
+ * and a controller which does not wait reports a full or empty slot at once.
+ * Holding a spinlock masks the exceptions and, with CFG_TEE_CORE_DEBUG, makes
+ * any mutex taken or interrupt unmasked on the way trigger an assertion.
  */
-
-static TEE_Result test_block_recv(void)
+static TEE_Result test_sync_exceptions_masked(void)
 {
-	struct mbox_controller *ctrl = NULL;
-	struct mbox_chan *chan = NULL;
-	struct mbox_virt_msg rx = { };
-	TEE_Result res = TEE_ERROR_GENERIC;
-
-	/* The receiver uses channel 0 */
-	EXPECT_RES(mbox_virt_get(MBOX_VIRT_BLOCKING, &ctrl), TEE_SUCCESS);
-	EXPECT_RES(mbox_request_channel(ctrl, NULL, 0, &chan), TEE_SUCCESS);
-
-	res = mbox_recv_sync(chan, &rx);
-	mbox_free_channel(chan);
-
-	EXPECT_RES(res, TEE_SUCCESS);
-	EXPECT_TRUE(!memcmp(&rx, &tx_msg, sizeof(rx)));
-
-	return TEE_SUCCESS;
-}
-
-static TEE_Result test_block_send(void)
-{
+	static unsigned int test_lock = SPINLOCK_UNLOCK;
 	struct mbox_controller *ctrl = NULL;
 	struct mbox_chan *chan = NULL;
 	struct mbox_virt_msg msg = tx_msg;
-	uint32_t args[] = { 1 };
-	TEE_Result res = TEE_ERROR_GENERIC;
+	struct mbox_virt_msg rx = { };
+	TEE_Result res[4] = { };
+	uint32_t exceptions = 0;
 
-	/* The sender uses channel 1 */
-	EXPECT_RES(mbox_virt_get(MBOX_VIRT_BLOCKING, &ctrl), TEE_SUCCESS);
-	EXPECT_RES(mbox_request_channel(ctrl, args, ARRAY_SIZE(args), &chan),
-		   TEE_SUCCESS);
+	EXPECT_RES(get_chan(MBOX_VIRT_FULL, &ctrl, &chan), TEE_SUCCESS);
 
-	res = mbox_send_sync(chan, &msg);
-	mbox_free_channel(chan);
+	exceptions = cpu_spin_lock_xsave(&test_lock);
+	res[0] = mbox_send_sync(chan, &msg);
+	res[1] = mbox_send_sync(chan, &msg);
+	res[2] = mbox_recv_sync(chan, &rx);
+	res[3] = mbox_recv_sync(chan, &rx);
+	cpu_spin_unlock_xrestore(&test_lock, exceptions);
 
-	EXPECT_RES(res, TEE_SUCCESS);
+	EXPECT_RES(res[0], TEE_SUCCESS);
+	EXPECT_RES(res[1], TEE_ERROR_BUSY);
+	EXPECT_RES(res[2], TEE_SUCCESS);
+	EXPECT_RES(res[3], TEE_ERROR_NO_DATA);
+	EXPECT_TRUE(!memcmp(&rx, &tx_msg, sizeof(rx)));
 
 	return TEE_SUCCESS;
 }
@@ -469,6 +457,7 @@ static const struct mbox_test_case test_cases[] = {
 	TEST_CASE(PTA_MBOX_TEST_SYNC, test_sync_not_requested),
 	TEST_CASE(PTA_MBOX_TEST_SYNC, test_sync_recv_not_supported),
 	TEST_CASE(PTA_MBOX_TEST_SYNC, test_sync_driver_error),
+	TEST_CASE(PTA_MBOX_TEST_SYNC, test_sync_exceptions_masked),
 #undef TEST_CASE
 };
 
@@ -493,17 +482,6 @@ TEE_Result core_mbox_tests(uint32_t ptypes,
 	}
 
 	group = params[0].value.a;
-	if (group == PTA_MBOX_TEST_BLOCK_RECV ||
-	    group == PTA_MBOX_TEST_BLOCK_SEND) {
-		if (!IS_ENABLED(CFG_CORE_ASYNC_NOTIF))
-			return TEE_ERROR_NOT_SUPPORTED;
-
-		/* Not under test_mutex, both sides run at the same time */
-		if (group == PTA_MBOX_TEST_BLOCK_RECV)
-			return test_block_recv();
-		return test_block_send();
-	}
-
 	if (group > PTA_MBOX_TEST_SYNC)
 		return TEE_ERROR_BAD_PARAMETERS;
 

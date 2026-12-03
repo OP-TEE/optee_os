@@ -2,11 +2,9 @@
 /*
  * Copyright (C) 2024, STMicroelectronics
  */
-#include <config.h>
 #include <drivers/mailbox.h>
 #include <drivers/mailbox_controller.h>
 #include <kernel/mutex.h>
-#include <kernel/notif.h>
 #include <kernel/spinlock.h>
 #include <string.h>
 #include <util.h>
@@ -25,19 +23,16 @@ struct mbox_virt {
 	struct mbox_controller *ctrl;
 	struct mbox_virt_chan chans[MBOX_VIRT_CHAN_COUNT];
 	enum mbox_virt_flavor flavor;
-	/* Protects slot, slot_full and waiting */
+	/* Protects slot and slot_full */
 	unsigned int lock;
 	struct mbox_virt_msg slot;
 	bool slot_full;
-	/* A recv_sync is waiting for notif_id (MBOX_VIRT_BLOCKING) */
-	bool waiting;
-	uint32_t notif_id;
 	TEE_Result error;
 	struct mbox_virt_stats stats;
 };
 
 static struct mbox_virt virt_ctrls[MBOX_VIRT_FLAVOR_COUNT];
-/* Serializes the first registration, the blocking tests run concurrently */
+/* Serializes the first registration of a flavor */
 static struct mutex virt_mutex = MUTEX_INITIALIZER;
 
 static struct mbox_virt *virt_from_ctrl(const struct mbox_controller *ctrl)
@@ -88,7 +83,6 @@ static TEE_Result virt_send_sync(const struct mbox_chan *chan, void *req)
 {
 	struct mbox_virt *virt = virt_from_chan(chan);
 	uint32_t exceptions = 0;
-	bool notify = false;
 
 	if (virt->flavor == MBOX_VIRT_FAILING && virt->error)
 		return virt->error;
@@ -102,17 +96,13 @@ static TEE_Result virt_send_sync(const struct mbox_chan *chan, void *req)
 	memcpy(&virt->slot, req, sizeof(virt->slot));
 	virt->slot_full = true;
 	virt->stats.sent++;
-	notify = virt->waiting;
 	cpu_spin_unlock_xrestore(&virt->lock, exceptions);
-
-	if (notify)
-		notif_send_async(virt->notif_id, 0);
 
 	return TEE_SUCCESS;
 }
 
-/* Take the pending message if any, @virt->waiting is set when there is none */
-static bool virt_take_msg(struct mbox_virt *virt, void *req, bool wait)
+/* Take the pending message if any */
+static bool virt_take_msg(struct mbox_virt *virt, void *req)
 {
 	uint32_t exceptions = 0;
 	bool taken = false;
@@ -124,7 +114,6 @@ static bool virt_take_msg(struct mbox_virt *virt, void *req, bool wait)
 		virt->stats.received++;
 		taken = true;
 	}
-	virt->waiting = wait && !taken;
 	cpu_spin_unlock_xrestore(&virt->lock, exceptions);
 
 	return taken;
@@ -133,31 +122,14 @@ static bool virt_take_msg(struct mbox_virt *virt, void *req, bool wait)
 static TEE_Result virt_recv_sync(const struct mbox_chan *chan, void *req)
 {
 	struct mbox_virt *virt = virt_from_chan(chan);
-	unsigned int polls = MBOX_VIRT_WAIT_MS / MBOX_VIRT_POLL_MS;
-	bool wait = virt->flavor == MBOX_VIRT_BLOCKING;
 
 	if (virt->flavor == MBOX_VIRT_FAILING && virt->error)
 		return virt->error;
 
-	if (virt_take_msg(virt, req, wait))
+	if (virt_take_msg(virt, req))
 		return TEE_SUCCESS;
 
-	if (!wait)
-		return TEE_ERROR_NO_DATA;
-
-	/*
-	 * Wait in short slices and check the slot again each time: a stale
-	 * notification left by a previous wait only causes an early wakeup.
-	 */
-	while (polls--) {
-		notif_wait_timeout(virt->notif_id, MBOX_VIRT_POLL_MS);
-		if (virt_take_msg(virt, req, true))
-			return TEE_SUCCESS;
-	}
-
-	virt_take_msg(virt, req, false);
-
-	return TEE_ERROR_TIMEOUT;
+	return TEE_ERROR_NO_DATA;
 }
 
 static const struct mbox_controller_ops virt_ops_full = {
@@ -179,13 +151,6 @@ static const struct mbox_controller_ops virt_ops_no_free = {
 	.recv_sync = virt_recv_sync,
 };
 
-static const struct mbox_controller_ops virt_ops_blocking = {
-	.request_channel = virt_request_channel,
-	.free_channel = virt_free_channel,
-	.send_sync = virt_send_sync,
-	.recv_sync = virt_recv_sync,
-};
-
 static const struct mbox_controller_ops *virt_ops(enum mbox_virt_flavor flavor)
 {
 	switch (flavor) {
@@ -193,8 +158,6 @@ static const struct mbox_controller_ops *virt_ops(enum mbox_virt_flavor flavor)
 		return &virt_ops_no_recv;
 	case MBOX_VIRT_NO_FREE:
 		return &virt_ops_no_free;
-	case MBOX_VIRT_BLOCKING:
-		return &virt_ops_blocking;
 	default:
 		return &virt_ops_full;
 	}
@@ -210,17 +173,9 @@ TEE_Result mbox_virt_get(enum mbox_virt_flavor flavor,
 	if (flavor >= MBOX_VIRT_FLAVOR_COUNT || !ctrl)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	if (flavor == MBOX_VIRT_BLOCKING && !IS_ENABLED(CFG_CORE_ASYNC_NOTIF))
-		return TEE_ERROR_NOT_SUPPORTED;
-
 	virt = &virt_ctrls[flavor];
 	mutex_lock(&virt_mutex);
 	if (!virt->ctrl) {
-		if (flavor == MBOX_VIRT_BLOCKING) {
-			res = notif_alloc_async_value(&virt->notif_id);
-			if (res)
-				goto out;
-		}
 		virt->flavor = flavor;
 		virt->desc.ops = virt_ops(flavor);
 		virt->desc.priv = virt;
@@ -229,8 +184,6 @@ TEE_Result mbox_virt_get(enum mbox_virt_flavor flavor,
 		res = mbox_controller_register(&virt->ctrl, &virt->desc);
 		if (res) {
 			virt->ctrl = NULL;
-			if (flavor == MBOX_VIRT_BLOCKING)
-				notif_free_async_value(virt->notif_id);
 			goto out;
 		}
 	}
@@ -264,6 +217,5 @@ void mbox_virt_reset(struct mbox_controller *ctrl)
 
 	virt->error = TEE_SUCCESS;
 	virt->slot_full = false;
-	virt->waiting = false;
 	memset(&virt->stats, 0, sizeof(virt->stats));
 }

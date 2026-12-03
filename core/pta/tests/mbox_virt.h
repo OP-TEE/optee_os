@@ -13,8 +13,10 @@
  * Virtual mailbox controller used to exercise the mailbox framework. It
  * loops messages back through a single slot: a message sent is received
  * back, a second send before the receive reports TEE_ERROR_BUSY and a
- * receive on an empty slot reports TEE_ERROR_NO_DATA, except for the
- * MBOX_VIRT_BLOCKING flavor which waits for the message.
+ * receive on an empty slot reports TEE_ERROR_NO_DATA.
+ *
+ * send_sync and recv_sync never wait and can be called with exceptions
+ * masked.
  */
 
 #define MBOX_VIRT_MSG_SIZE	8
@@ -25,10 +27,6 @@
  * sent on a channel is received on any of them.
  */
 #define MBOX_VIRT_CHAN_COUNT	2
-
-/* Maximum time a MBOX_VIRT_BLOCKING recv_sync waits for a message */
-#define MBOX_VIRT_WAIT_MS	5000
-#define MBOX_VIRT_POLL_MS	50
 
 struct mbox_virt_msg {
 	uint8_t data[MBOX_VIRT_MSG_SIZE];
@@ -46,12 +44,6 @@ enum mbox_virt_flavor {
 	MBOX_VIRT_NULL_CHAN,
 	/* Operations return the error set with mbox_virt_set_error() */
 	MBOX_VIRT_FAILING,
-	/*
-	 * recv_sync waits for a message to be sent, using an asynchronous
-	 * notification. Requires CFG_CORE_ASYNC_NOTIF, else mbox_virt_get()
-	 * returns TEE_ERROR_NOT_SUPPORTED.
-	 */
-	MBOX_VIRT_BLOCKING,
 	MBOX_VIRT_FLAVOR_COUNT
 };
 

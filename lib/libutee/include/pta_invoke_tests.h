@@ -149,15 +149,6 @@
 #define PTA_MBOX_TEST_CHANNEL		2
 /* Synchronous send and receive */
 #define PTA_MBOX_TEST_SYNC		3
-/*
- * Blocking receive, requires CFG_CORE_ASYNC_NOTIF, else
- * TEE_ERROR_NOT_SUPPORTED is returned. Both commands are not part of
- * PTA_MBOX_TEST_ALL and must be invoked concurrently from two threads:
- * PTA_MBOX_TEST_BLOCK_RECV waits up to 5 seconds in mbox_recv_sync() for
- * the message sent by PTA_MBOX_TEST_BLOCK_SEND.
- */
-#define PTA_MBOX_TEST_BLOCK_RECV	4
-#define PTA_MBOX_TEST_BLOCK_SEND	5
 /* Launch test of mailbox */
 #define PTA_INVOKE_TESTS_CMD_MBOX_TESTS 1000
 
