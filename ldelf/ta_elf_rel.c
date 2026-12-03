@@ -252,13 +252,11 @@ success:
 
 static void e32_get_sym_name(const Elf32_Sym *sym_tab, size_t num_syms,
 			     const char *str_tab, size_t str_tab_size,
-			     Elf32_Rel *rel, const char **name,
+			     size_t sym_idx, const char **name,
 			     bool *weak_undef)
 {
-	size_t sym_idx = 0;
 	size_t name_idx = 0;
 
-	sym_idx = ELF32_R_SYM(rel->r_info);
 	if (sym_idx >= num_syms)
 		err(TEE_ERROR_BAD_FORMAT, "Symbol index out of range");
 	sym_idx = confine_array_index(sym_idx, num_syms);
@@ -298,8 +296,8 @@ static void e32_process_dyn_rel(const Elf32_Sym *sym_tab, size_t num_syms,
 	vaddr_t val = 0;
 	bool weak_undef = false;
 
-	e32_get_sym_name(sym_tab, num_syms, str_tab, str_tab_size, rel, &name,
-			 &weak_undef);
+	e32_get_sym_name(sym_tab, num_syms, str_tab, str_tab_size,
+			 ELF32_R_SYM(rel->r_info), &name, &weak_undef);
 	resolve_sym(name, &val, NULL, !weak_undef);
 	*where = val;
 }
@@ -320,8 +318,8 @@ static void e32_tls_get_module(const Elf32_Sym *sym_tab, size_t num_syms,
 		return;
 	}
 
-	e32_get_sym_name(sym_tab, num_syms, str_tab, str_tab_size, rel, &name,
-			 NULL);
+	e32_get_sym_name(sym_tab, num_syms, str_tab, str_tab_size, sym_idx,
+			 &name, NULL);
 	resolve_sym(name, NULL, mod, false);
 }
 
@@ -331,8 +329,8 @@ static void e32_tls_resolve(const Elf32_Sym *sym_tab, size_t num_syms,
 {
 	const char *name = NULL;
 
-	e32_get_sym_name(sym_tab, num_syms, str_tab, str_tab_size, rel, &name,
-			 NULL);
+	e32_get_sym_name(sym_tab, num_syms, str_tab, str_tab_size,
+			 ELF32_R_SYM(rel->r_info), &name, NULL);
 	resolve_sym(name, val, NULL, false);
 }
 
