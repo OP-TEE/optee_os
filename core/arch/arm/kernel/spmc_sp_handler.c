@@ -1080,12 +1080,10 @@ ffa_handle_sp_direct_req(struct thread_smc_1_2_regs *args,
 
 	/* Forward the message to the destination SP */
 	res = sp_enter(args, dst);
-	if (res) {
+
+	if (res)
 		/* The SP Panicked */
 		ffa_set_error(args, FFA_ABORTED);
-		/* Return error to calling SP */
-		return caller_sp;
-	}
 
 	return dst;
 }
@@ -1229,12 +1227,11 @@ ffa_handle_sp_direct_resp(struct thread_smc_1_2_regs *args,
 
 	/* Forward the message to the destination SP */
 	res = sp_enter(args, dst);
-	if (res) {
+
+	if (res)
 		/* The SP Panicked */
 		ffa_set_error(args, FFA_ABORTED);
-		/* Unwind from the SP that panicked. */
-		return dst;
-	}
+
 	return dst;
 }
 
@@ -1264,10 +1261,9 @@ ffa_handle_sp_error(struct thread_smc_1_2_regs *args,
 			return NULL;
 
 		res = sp_enter(args, dst);
-		if (res) {
+
+		if (res)
 			ffa_set_error(args, FFA_ABORTED);
-			return dst;
-		}
 
 		return dst;
 	}
