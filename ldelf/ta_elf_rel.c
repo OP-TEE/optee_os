@@ -743,17 +743,6 @@ static void __noreturn e64_relocate(struct ta_elf *elf __unused,
  * RISC-V uses RELA relocations, also in 32-bit ELF files: this is the
  * 32-bit counterpart of the RV64 part of e64_relocate().
  */
-static void e32_get_rela_sym_name(const Elf32_Sym *sym_tab, size_t num_syms,
-				  const char *str_tab, size_t str_tab_size,
-				  Elf32_Rela *rela, const char **name,
-				  bool *weak_undef)
-{
-	Elf32_Rel rel = { .r_offset = rela->r_offset, .r_info = rela->r_info };
-
-	e32_get_sym_name(sym_tab, num_syms, str_tab, str_tab_size, &rel, name,
-			 weak_undef);
-}
-
 static void e32_process_dyn_rela(const Elf32_Sym *sym_tab, size_t num_syms,
 				 const char *str_tab, size_t str_tab_size,
 				 Elf32_Rela *rela, Elf32_Addr *where)
@@ -762,8 +751,8 @@ static void e32_process_dyn_rela(const Elf32_Sym *sym_tab, size_t num_syms,
 	vaddr_t val = 0;
 	bool weak_undef = false;
 
-	e32_get_rela_sym_name(sym_tab, num_syms, str_tab, str_tab_size, rela,
-			      &name, &weak_undef);
+	e32_get_sym_name(sym_tab, num_syms, str_tab, str_tab_size,
+			 ELF32_R_SYM(rela->r_info), &name, &weak_undef);
 	resolve_sym(name, &val, NULL, !weak_undef);
 	*where = val;
 }
