@@ -13,7 +13,7 @@
  * Build with CFG_QCOM_XPU_TFA_TEST=y to enable the boot-time self-test.
  */
 
-#include <drivers/qcom/tfa_comm/tfa_comm.h>
+#include <drivers/qcom/el3_lsp_comm/el3_lsp_comm.h>
 #include <drivers/qcom/xpu/xpu_tfa.h>
 #include <initcall.h>
 #include <string.h>
@@ -38,7 +38,7 @@ static const TEE_UUID xpu_svc_uuid = XPU_TFA_SERVICE_UUID;
 	 XPU_TFA_MAX_DST_VMS * sizeof(struct xpu_tfa_vm_perm))
 
 /*
- * Serialize the src/dst VM lists into a stack buffer and send via tfa_comm.
+ * Serialize the src/dst VM lists into a stack buffer and send via el3_lsp_comm.
  * Registers: regs[0]=cmd, regs[1]=addr, regs[2]=size.
  * The VM payload goes in the shared page (in_buf).
  */
@@ -48,7 +48,7 @@ static TEE_Result send_assign(paddr_t start, size_t size,
 			      size_t dst_count)
 {
 	uint8_t buf[XPU_ASSIGN_MAX_PAYLOAD] = { };
-	uint64_t regs[TFA_COMM_NUM_REGS] = { };
+	uint64_t regs[EL3_LSP_COMM_NUM_REGS] = { };
 	struct xpu_assign_hdr *hdr = (struct xpu_assign_hdr *)buf;
 	uint32_t *src_out = NULL;
 	struct xpu_tfa_vm_perm *dst_out = NULL;
@@ -77,8 +77,8 @@ static TEE_Result send_assign(paddr_t start, size_t size,
 	regs[1] = (uint64_t)start;
 	regs[2] = (uint64_t)size;
 
-	res = tfa_comm_send_direct_req(&xpu_svc_uuid, regs,
-				       buf, payload, NULL, NULL);
+	res = el3_lsp_comm_send_direct_req(&xpu_svc_uuid, regs,
+					   buf, payload, NULL, NULL);
 	if (res)
 		return res;
 

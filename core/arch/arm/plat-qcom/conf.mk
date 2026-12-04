@@ -51,6 +51,11 @@ endif
 -include core/arch/arm/plat-qcom/family/$(QCOM_ARCH_FAMILY)/qcom-arch.mk
 -include core/arch/arm/plat-qcom/family/$(QCOM_ARCH_FAMILY)/$(PLATFORM_FLAVOR)/target.mk
 
+# XPU TFA needs CFG_QCOM_EL3_LSP_COMM
+ifeq ($(CFG_QCOM_XPU_TFA),y)
+$(call force,CFG_QCOM_EL3_LSP_COMM,y,required by CFG_QCOM_XPU_TFA)
+endif
+
 ifeq ($(CFG_QCOM_PAS_AUTH),y)
 # Authentication flow needs larger temporary allocations.
 # Override any family/target defaults when PAS auth is enabled.
