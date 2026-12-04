@@ -3,7 +3,9 @@
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
+#include <config.h>
 #include <drivers/qcom/qfprom/qfprom.h>
+#include <drivers/qcom/tme/tme_intf.h>
 #include <kernel/pseudo_ta.h>
 #include <kernel/ts_manager.h>
 #include <pta_qcom_fuse.h>
@@ -230,6 +232,51 @@ static TEE_Result get_mrc_info(uint32_t param_types,
 	return TEE_SUCCESS;
 }
 
+static TEE_Result get_arb_version(uint32_t param_types,
+				  TEE_Param params[TEE_NUM_PARAMS])
+{
+	const uint32_t exp_pt = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INOUT,
+						TEE_PARAM_TYPE_VALUE_OUTPUT,
+						TEE_PARAM_TYPE_NONE,
+						TEE_PARAM_TYPE_NONE);
+	uint8_t qti_version = 0;
+	uint8_t qti_valid = 0;
+	uint8_t oem_version = 0;
+	uint8_t oem_valid = 0;
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	if (!IS_ENABLED(CFG_QCOM_PAS_ARB_TME))
+		return TEE_ERROR_NOT_SUPPORTED;
+
+	if (param_types != exp_pt)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	res = tme_get_arb_version_number(params[0].value.a, &oem_version,
+					 &qti_version, &oem_valid,
+					 &qti_valid);
+	if (res)
+		return res;
+
+	params[0].value.b = oem_version;
+	params[1].value.a = oem_valid == TME_ARB_VERSION_IS_VALID;
+
+	return TEE_SUCCESS;
+}
+
+static TEE_Result update_rollback_version(uint32_t param_types)
+{
+	if (!IS_ENABLED(CFG_QCOM_PAS_ARB_TME))
+		return TEE_ERROR_NOT_SUPPORTED;
+
+	if (param_types != TEE_PARAM_TYPES(TEE_PARAM_TYPE_NONE,
+					   TEE_PARAM_TYPE_NONE,
+					   TEE_PARAM_TYPE_NONE,
+					   TEE_PARAM_TYPE_NONE))
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	return tme_update_rollback_version();
+}
+
 static TEE_Result invoke_command(void *sess_ctx __unused,
 				 uint32_t cmd_id,
 				 uint32_t param_types,
@@ -256,6 +303,10 @@ static TEE_Result invoke_command(void *sess_ctx __unused,
 		return blow_pil_rollback_version(param_types, params);
 	case PTA_QCOM_FUSE_GET_MRC_INFO:
 		return get_mrc_info(param_types, params);
+	case PTA_QCOM_FUSE_GET_ARB_VERSION:
+		return get_arb_version(param_types, params);
+	case PTA_QCOM_FUSE_UPDATE_ROLLBACK_VERSION:
+		return update_rollback_version(param_types);
 	default:
 		return TEE_ERROR_NOT_IMPLEMENTED;
 	}

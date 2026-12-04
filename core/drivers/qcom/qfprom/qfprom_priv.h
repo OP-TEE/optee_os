@@ -8,6 +8,7 @@
 
 #include <drivers/qcom/qfprom/qfprom.h>
 #include <io.h>
+#include <mm/core_memprot.h>
 #include <mm/core_mmu.h>
 #include <qfprom_target.h>
 #include <util.h>
@@ -84,12 +85,13 @@ const struct qfprom_platform_config *qfprom_get_platform_config(void);
 
 static inline TEE_Result read_sense_reg(uint32_t offset, uint32_t *out)
 {
-	struct qfprom_context *drv = qfprom_get_context();
+	vaddr_t virt_addr = (vaddr_t)phys_to_virt(SECURITY_CONTROL_BASE +
+			offset, MEM_AREA_IO_SEC, sizeof(uint32_t));
 
-	if (!drv->raw_base)
+	if (!virt_addr)
 		return TEE_ERROR_BAD_STATE;
 
-	*out = io_read32(drv->raw_base + offset);
+	*out = io_read32(virt_addr);
 
 	return TEE_SUCCESS;
 }
