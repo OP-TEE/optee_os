@@ -11,7 +11,10 @@
 #include "cdsp0.h"
 #include "gpdsp0.h"
 #include "lpass.h"
+#include "pas_iris.h"
 #include "pas_subsys.h"
+
+static struct pas_iris_data iris_data;
 
 static struct qcom_pas_subsys subsystems[] = {
 	{
@@ -46,6 +49,17 @@ static struct qcom_pas_subsys subsystems[] = {
 		},
 		.ops = &gpdsp0_ops,
 		.reset_seq = QCOM_PAS_RESET_CLK_FULL,
+	},
+	{
+		.data = {
+			.pas_id = PAS_ID_IRIS,
+			.base.pa = IRIS_BASE,
+			.size = IRIS_SIZE,
+			.map_type = MEM_AREA_IO_NSEC,
+			.subsystem_data = &iris_data,
+		},
+		.ops = &pas_iris_vpu3_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
 	},
 };
 
