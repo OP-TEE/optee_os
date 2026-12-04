@@ -1054,6 +1054,28 @@ $(eval $(call cfg-enable-all-depends,CFG_REGULATOR_FIXED, \
 $(eval $(call cfg-enable-all-depends,CFG_REGULATOR_GPIO, \
 	 CFG_DRIVERS_REGULATOR CFG_DT CFG_DRIVERS_GPIO))
 
+# When enabled, CFG_DRIVERS_SPI_MEM embeds a SPI memory framework in OP-TEE
+# core: the spi-mem operation interface that SPI memory controller drivers
+# implement, and an adapter that runs spi-mem operations on legacy struct
+# spi_chip controllers.
+CFG_DRIVERS_SPI_MEM ?= n
+
+# When enabled, CFG_DRIVERS_SPI_NOR embeds a SPI-NOR flash core on top of
+# CFG_DRIVERS_SPI_MEM: JEDEC SFDP discovery with an ID table fallback, and
+# polled read, program and erase.
+#
+# CFG_SPI_NOR_EMBEDDED_TEST adds the SPI-NOR self tests to the core self tests
+# (xtest 1001): SFDP parsing, and NOR semantics on the flash partition
+# labelled "spi-nor-test", which they erase and program. They touch no other
+# part of a flash, and skip the flash tests if no flash declares that
+# partition.
+CFG_DRIVERS_SPI_NOR ?= n
+CFG_SPI_NOR_EMBEDDED_TEST ?= $(call cfg-all-enabled,CFG_DRIVERS_SPI_NOR \
+				  CFG_TEE_CORE_EMBED_INTERNAL_TESTS)
+$(eval $(call cfg-depends-all,CFG_DRIVERS_SPI_NOR,CFG_DRIVERS_SPI_MEM))
+$(eval $(call cfg-depends-all,CFG_SPI_NOR_EMBEDDED_TEST,CFG_DRIVERS_SPI_NOR \
+	 CFG_TEE_CORE_EMBED_INTERNAL_TESTS))
+
 # When enabled, CFG_INSECURE permits insecure configuration of OP-TEE core
 # and shows a print (info level) when booting up the device that
 # indicates that the board runs a standard developer configuration.
