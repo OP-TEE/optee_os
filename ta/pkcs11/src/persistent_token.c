@@ -650,8 +650,11 @@ struct ck_token *init_persistent_db(unsigned int token_id)
 			TEE_MemMove(uuid, &db_objs->uuids[idx], sizeof(*uuid));
 
 			obj = create_token_object(NULL, uuid, token);
-			if (!obj)
-				TEE_Panic(0);
+			if (!obj) {
+				TEE_Free(uuid);
+				assert(0);
+				goto error;
+			}
 
 			LIST_INSERT_HEAD(&token->object_list, obj, link);
 		}
