@@ -7,6 +7,8 @@
 
 /dts-v1/;
 
+#include <dt-bindings/firewall/qcom,xpu4.h>
+
 / {
 	compatible = "qcom,ipq5210-rdp504", "qcom,ipq5210";
 	model = "Qualcomm Technologies, Inc. IPQ5210 RDP504";
@@ -19,11 +21,53 @@
 		      <0x8 0x0 0x0 0x80000000>;
 	};
 
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/* The buffer of the DIAG log, which is in the IMEM */
+		diag: diag@8608000 {
+			reg = <0x0 0x8608000 0x0 0x6000>;
+			no-map;
+			qcom,xpu-qad = <(QAD_ENV_APPS | QAD_TME_ROM | QAD_DEBUG)
+					QAD_APPS_SEC>;
+		};
+
+		/* The memory OP-TEE runs from */
+		tzdram: optee@87d80000 {
+			reg = <0x0 0x87d80000 0x0 0x280000>;
+			no-map;
+			qcom,xpu-qad = <QAD_APPS_SEC QAD_APPS_SEC>;
+		};
+	};
+
 	soc@0 {
 		compatible = "simple-bus";
 		#address-cells = <2>;
 		#size-cells = <2>;
 		ranges = <0 0 0 0 0x10 0>;
+
+		/* OCIMEM_MPU */
+		xpu@54000 {
+			compatible = "qcom,xpu4-mpu";
+			reg = <0x0 0x54000 0x0 0x2000>;
+			memory-region = <&diag>;
+			qcom,resource-groups = <9 2>;
+			/* The unit has the IMEM from address 0 */
+			qcom,mpu-ranges = /bits/ 64 <0x0 0x8600000 0x18000>;
+		};
+
+		/* MEMNOC_SCH_MPU */
+		xpu@ac0000 {
+			compatible = "qcom,xpu4-mpu";
+			reg = <0x0 0xac0000 0x0 0x2000>;
+			memory-region = <&tzdram>;
+			qcom,resource-groups = <10 6>;
+			/* The unit has the two DRAM banks back to back from address 0 */
+			qcom,mpu-ranges = /bits/ 64 <0x0 0x80000000 0x80000000>,
+					  /bits/ 64 <0x80000000 0x800000000 0x80000000>;
+		};
 
 		interrupt-controller@b000000 {
 			compatible = "qcom,msm-qgic2";
