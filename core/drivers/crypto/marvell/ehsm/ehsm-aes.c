@@ -10,28 +10,6 @@
 #include <ehsm-hal.h>
 #include <ehsm-security.h>
 
-static inline struct ehsm_result ehsm_hw_result(enum ehsm_status estat)
-{
-	struct ehsm_result res = {
-		.sec_ret = SEC_HW_FAILURE,
-		.hw_status = estat,
-	};
-
-	if (estat == STATUS_SUCCESS)
-		res.sec_ret = SEC_NO_ERROR;
-
-	return res;
-}
-
-static inline struct ehsm_result ehsm_err_result(enum sec_return sec_ret)
-{
-	return (struct ehsm_result){
-		.sec_ret   = sec_ret,
-		/* Hardware was not invoked */
-		.hw_status = STATUS_LAST_ONE,
-	};
-}
-
 struct ehsm_result ehsm_aes_zeroize(struct ehsm_handle *handle)
 {
 	struct ehsm_command cmd = { };

@@ -11,6 +11,8 @@
 #include <stdlib.h>
 #include <util.h>
 
+#include <ehsm-security.h>
+
 #ifdef CFG_MARVELL_EHSM_CN20K
 /* Number of mailboxes available in eHSM */
 #define EHSM_NUM_MAILBOXES		3
@@ -136,6 +138,16 @@ enum ehsm_regs {
 						EHSM_SCHEME_ID(V))
 	EHSM_BOOTROM_STATUS                 = 0x118,
 	EHSM_ROOT_TRUST_STATUS              = 0x11c,
+#define EHSM_RT_FIPS_MODE                       1
+#define EHSM_RT_DISABLE_BCM_CRYPTO              9
+#ifdef CFG_MARVELL_EHSM_CN20K
+#define EHSM_RT_SHADOW_VALID_BIT                6
+#define EHSM_RT_DISABLE_MASK                    BIT(EHSM_RT_FIPS_MODE)
+#else
+#define EHSM_RT_SHADOW_VALID_BIT                EHSM_SHADOW_REGS_VALID_BIT
+#define EHSM_RT_DISABLE_MASK \
+	(BIT(EHSM_RT_FIPS_MODE) | BIT(EHSM_RT_DISABLE_BCM_CRYPTO))
+#endif
 #define EHSM_KEY_REV_CONTROL_SHIFT              16
 #define EHSM_KEY_REV_CONTROL_MASK               0x00070000
 #define EHSM_KEY_REV_CONTROL(X) (SHIFT_U32(X, EHSM_KEY_REV_CONTROL_SHIFT) & \
@@ -755,4 +767,38 @@ static inline int ehsm_is_initialized(const struct ehsm_handle *handle)
  */
 enum ehsm_status ehsm_command(struct ehsm_handle *handle,
 			      struct ehsm_command *cmd);
+
+enum ehsm_hash_alg {
+	EHSM_HASH_SHA224 = 1,
+	EHSM_HASH_SHA256 = 2,
+	EHSM_HASH_SHA384 = 3,
+	EHSM_HASH_SHA512 = 4,
+};
+
+struct ehsm_result {
+	enum sec_return  sec_ret;
+	enum ehsm_status hw_status;
+};
+
+static inline struct ehsm_result ehsm_hw_result(enum ehsm_status estat)
+{
+	struct ehsm_result res = {
+		.sec_ret = SEC_HW_FAILURE,
+		.hw_status = estat,
+	};
+
+	if (estat == STATUS_SUCCESS)
+		res.sec_ret = SEC_NO_ERROR;
+
+	return res;
+}
+
+static inline struct ehsm_result ehsm_err_result(enum sec_return sec_ret)
+{
+	return (struct ehsm_result){
+		.sec_ret   = sec_ret,
+		/* Hardware was not invoked */
+		.hw_status = STATUS_LAST_ONE,
+	};
+}
 #endif /* __EHSM_H__ */
