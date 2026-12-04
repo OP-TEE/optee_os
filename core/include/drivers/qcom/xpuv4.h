@@ -63,4 +63,12 @@ struct xpu4_instance {
 void xpu4_register_instances(const struct xpu4_instance *instances,
 			     size_t count);
 
+/*
+ * Protect a region like xpu_protect_region(), but through the given instance,
+ * which needs no registration. The region has to be inside one of its guards.
+ */
+TEE_Result xpu4_protect_region(const struct xpu4_instance *inst,
+			       paddr_t start, size_t size, uint32_t read_perm,
+			       uint32_t write_perm);
+
 #endif /* XPUV4_H */

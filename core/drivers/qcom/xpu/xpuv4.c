@@ -52,23 +52,16 @@ void xpu4_register_instances(const struct xpu4_instance *instances,
 	xpu4_instance_count = count;
 }
 
+/* The range of the instance that a region is inside, if any */
 static const struct xpu4_guard *
-xpu4_find_guard(paddr_t start, size_t size, const struct xpu4_instance **inst)
+xpu4_find_guard(const struct xpu4_instance *inst, paddr_t start, size_t size)
 {
-	const struct xpu4_guard *guard = NULL;
-	size_t i = 0;
 	size_t n = 0;
 
-	for (i = 0; i < xpu4_instance_count; i++) {
-		for (n = 0; n < xpu4_instances[i].guard_count; n++) {
-			guard = &xpu4_instances[i].guards[n];
-			if (core_is_buffer_inside(start, size, guard->start,
-						  guard->size)) {
-				*inst = &xpu4_instances[i];
-				return guard;
-			}
-		}
-	}
+	for (n = 0; n < inst->guard_count; n++)
+		if (core_is_buffer_inside(start, size, inst->guards[n].start,
+					  inst->guards[n].size))
+			return &inst->guards[n];
 
 	return NULL;
 }
@@ -116,32 +109,28 @@ static void xpu4_program_rg(vaddr_t base, unsigned int rg, paddr_t start,
 	io_write32(XPU4_QADRGLn(base, rg), lock_qad);
 }
 
-TEE_Result xpu_protect_region(paddr_t start, size_t size,
-			      uint32_t read_perm, uint32_t write_perm)
+/* XPU4 requires 4KB-aligned, non-zero start and end addresses */
+static bool xpu4_region_aligned(paddr_t start, size_t size)
 {
-	const struct xpu4_instance *inst = NULL;
-	const struct xpu4_guard *guard = NULL;
+	if (size && IS_ALIGNED(start, SIZE_4K) && IS_ALIGNED(size, SIZE_4K))
+		return true;
+
+	EMSG("XPU: region %#" PRIxPA "+%#zx not 4KB aligned", start, size);
+	return false;
+}
+
+/* Program a free resource group of the instance for a region in the guard */
+static TEE_Result xpu4_protect(const struct xpu4_instance *inst,
+			       const struct xpu4_guard *guard, paddr_t start,
+			       size_t size, uint32_t read_perm,
+			       uint32_t write_perm)
+{
 	uint32_t lock_perm = 0;
 	unsigned int rg = 0;
 	paddr_t xpu_start = 0;
 	paddr_t xpu_end = 0;
 	vaddr_t base = 0;
 	TEE_Result res = TEE_ERROR_GENERIC;
-
-	/* XPU4 requires 4KB-aligned, non-zero start and end addresses */
-	if (!size || !IS_ALIGNED(start, SIZE_4K) ||
-	    !IS_ALIGNED(size, SIZE_4K)) {
-		EMSG("XPU: region %#" PRIxPA "+%#zx not 4KB aligned",
-		     start, size);
-		return TEE_ERROR_BAD_PARAMETERS;
-	}
-
-	guard = xpu4_find_guard(start, size, &inst);
-	if (!guard) {
-		EMSG("XPU: no instance guards region %#" PRIxPA "+%#zx",
-		     start, size);
-		return TEE_ERROR_ITEM_NOT_FOUND;
-	}
 
 	/* The XPU has its own address for the range; the end is exclusive */
 	if (ADD_OVERFLOW(guard->mpu_start, start - guard->start, &xpu_start) ||
@@ -168,4 +157,43 @@ TEE_Result xpu_protect_region(paddr_t start, size_t size,
 			read_perm, write_perm, lock_perm);
 
 	return TEE_SUCCESS;
+}
+
+TEE_Result xpu4_protect_region(const struct xpu4_instance *inst,
+			       paddr_t start, size_t size, uint32_t read_perm,
+			       uint32_t write_perm)
+{
+	const struct xpu4_guard *guard = NULL;
+
+	if (!xpu4_region_aligned(start, size))
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	guard = xpu4_find_guard(inst, start, size);
+	if (!guard) {
+		EMSG("XPU: %#" PRIxPA " does not guard region %#" PRIxPA
+		     "+%#zx", inst->base, start, size);
+		return TEE_ERROR_ITEM_NOT_FOUND;
+	}
+
+	return xpu4_protect(inst, guard, start, size, read_perm, write_perm);
+}
+
+TEE_Result xpu_protect_region(paddr_t start, size_t size,
+			      uint32_t read_perm, uint32_t write_perm)
+{
+	const struct xpu4_guard *guard = NULL;
+	size_t i = 0;
+
+	if (!xpu4_region_aligned(start, size))
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	for (i = 0; i < xpu4_instance_count; i++) {
+		guard = xpu4_find_guard(&xpu4_instances[i], start, size);
+		if (guard)
+			return xpu4_protect(&xpu4_instances[i], guard, start,
+					    size, read_perm, write_perm);
+	}
+
+	EMSG("XPU: no instance guards region %#" PRIxPA "+%#zx", start, size);
+	return TEE_ERROR_ITEM_NOT_FOUND;
 }
