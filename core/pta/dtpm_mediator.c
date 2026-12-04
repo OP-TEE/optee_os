@@ -16,7 +16,6 @@
  */
 
 #include <drivers/tpm2_chip.h>
-#include <kernel/mutex.h>
 #include <kernel/pseudo_ta.h>
 #include <pta_dtpm_mediator.h>
 #include <string.h>
@@ -25,16 +24,7 @@
 
 #define PTA_NAME "dtpm_mediator.pta"
 
-/*
- * Serialise concurrent REE callers of this mediator against each other so a
- * command and its response are not interleaved on the single chip. The
- * in-core TCG event-log provider also reaches the same chip; its PCR extends
- * are driven by OP-TEE's measured-boot path, not by the REE, so they do not
- * contend here. A lock shared with that provider would only be needed if
- * runtime provider access is added.
- */
-static struct mutex tpm_lock = MUTEX_INITIALIZER;
-
+/* tpm2_chip_transceive() serialises callers on the single chip */
 static TEE_Result tpm_pta_submit(uint32_t ptypes,
 				 TEE_Param params[TEE_NUM_PARAMS])
 {
@@ -54,26 +44,15 @@ static TEE_Result tpm_pta_submit(uint32_t ptypes,
 	if (!cmd || !cmd_len || !resp || !resp_len)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	mutex_lock(&tpm_lock);
-
-	res = tpm2_chip_send(cmd, cmd_len);
-	if (res) {
-		mutex_unlock(&tpm_lock);
-		EMSG("dTPM mediator: send failed (%d)", res);
-		return TEE_ERROR_COMMUNICATION;
-	}
-
-	res = tpm2_chip_recv(resp, &resp_len, TPM2_CMD_DURATION_DEFAULT);
-
-	mutex_unlock(&tpm_lock);
-
+	res = tpm2_chip_transceive(0, cmd, cmd_len, resp, &resp_len,
+				   TPM2_CMD_DURATION_DEFAULT);
 	if (res == TPM2_ERR_SHORT_BUFFER) {
 		/* resp_len now holds the required length */
 		params[1].memref.size = resp_len;
 		return TEE_ERROR_SHORT_BUFFER;
 	}
 	if (res) {
-		EMSG("dTPM mediator: recv failed (%d)", res);
+		EMSG("dTPM mediator: transceive failed (%d)", res);
 		return TEE_ERROR_COMMUNICATION;
 	}
 

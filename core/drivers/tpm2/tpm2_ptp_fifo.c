@@ -272,8 +272,8 @@ enum tpm2_result tpm2_fifo_end(struct tpm2_chip *chip)
 }
 
 /* Based on Figure 3 - Send Command using FIFO protocol in DD Specification */
-enum tpm2_result tpm2_fifo_send(struct tpm2_chip *chip, uint8_t *buf,
-				uint32_t len)
+enum tpm2_result tpm2_fifo_send(struct tpm2_chip *chip, uint8_t locality,
+				uint8_t *buf, uint32_t len)
 {
 	enum tpm2_result ret = TPM2_OK;
 	const struct tpm2_ptp_phy_ops *ops = NULL;
@@ -289,8 +289,8 @@ enum tpm2_result tpm2_fifo_send(struct tpm2_chip *chip, uint8_t *buf,
 
 	ops = chip->phy_ops;
 
-	/* locality will be relinquishd in tpm2_fifo_recv() */
-	ret = tpm2_fifo_request_locality(chip, 0);
+	/* locality will be relinquished in tpm2_fifo_recv() */
+	ret = tpm2_fifo_request_locality(chip, locality);
 	if (ret)
 		return ret;
 
@@ -516,9 +516,12 @@ out:
 	/*
 	 * A response that still did not fit after every retry is a genuine
 	 * too-big reply, not a transient glitch: report the required length.
+	 * On success report the length actually read, not the capacity.
 	 */
 	if (ret == TPM2_ERR_SHORT_BUFFER)
 		*len = bytes2read;
+	else if (!ret)
+		*len = rxsize;
 
 	/* Cancel command and relinquish locality */
 	if (tpm2_fifo_end(chip))
