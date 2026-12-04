@@ -297,6 +297,12 @@ static struct tee_rpmb_ctx *rpmb_ctx;
 /* If set to true, don't try to access RPMB until rebooted */
 static bool rpmb_dead;
 
+/* Set once the normal world has listed an RPMB device in this partition */
+static bool rpmb_dev_seen;
+
+/* Set when the normal world answered that it has no RPMB device */
+static bool rpmb_dev_none;
+
 /*
  * Mutex to serialize the operations exported by this file.
  * It protects rpmb_ctx and prevents overlapping operations on eMMC devices with
@@ -550,9 +556,12 @@ static TEE_Result rpmb_probe_next(struct rpmb_dev_info *dev_info)
 		 * of RPMB device that we don't know how to communicate
 		 * with, let's ignore it for now.
 		 */
+		if (res == TEE_ERROR_SHORT_BUFFER)
+			rpmb_dev_seen = true;
 	} while (res == TEE_ERROR_SHORT_BUFFER);
 	if (res)
 		return res;
+	rpmb_dev_seen = true;
 
 	switch (params[0].u.value.a) {
 	case OPTEE_RPC_RPMB_EMMC:
@@ -1211,6 +1220,30 @@ static bool rpmb_cid_match(const uint8_t *cid)
 	return !memcmp(cid, want, RPMB_CID_SIZE);
 }
 
+/*
+ * With CFG_REE_FS_ALLOW_NO_RPMB, record that the normal world has no RPMB
+ * device: it answered TEE_ERROR_ITEM_NOT_FOUND and has never listed one
+ */
+static TEE_Result rpmb_note_no_device(TEE_Result res)
+{
+	if (IS_ENABLED(CFG_REE_FS_ALLOW_NO_RPMB) && !rpmb_dev_seen &&
+	    res == TEE_ERROR_ITEM_NOT_FOUND)
+		rpmb_dev_none = true;
+
+	return res;
+}
+
+bool tee_rpmb_fs_no_device(void)
+{
+	bool none = false;
+
+	mutex_lock(&rpmb_mutex);
+	none = rpmb_dev_none && !rpmb_dev_seen;
+	mutex_unlock(&rpmb_mutex);
+
+	return none;
+}
+
 static TEE_Result legacy_rpmb_init(void)
 {
 	TEE_Result res = TEE_SUCCESS;
@@ -1228,7 +1261,8 @@ static TEE_Result legacy_rpmb_init(void)
 		dev_info.rel_wr_sec_c = 0;
 		res = tee_rpmb_get_dev_info(&dev_info);
 		if (res != TEE_SUCCESS)
-			return res;
+			return rpmb_note_no_device(res);
+		rpmb_dev_seen = true;
 
 		res = rpmb_set_dev_info(&dev_info);
 		if (res)
@@ -1333,7 +1367,7 @@ next:
 		if (res) {
 			if (!have_cand) {
 				DMSG("rpmb_probe_next error %#"PRIx32, res);
-				return res;
+				return rpmb_note_no_device(res);
 			}
 
 			memcpy(rpmb_ctx, &cand, sizeof(*rpmb_ctx));
