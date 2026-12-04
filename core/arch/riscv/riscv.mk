@@ -152,8 +152,110 @@ $(eval $(call cfg-depends-all,CFG_RISCV_ISA_SVPBMT,CFG_RV64_core))
 # S-class extension after the Z-class ones in the ISA string.
 CFG_RISCV_ISA_SVINVAL ?= n
 
-riscv-isa = $(ISA_BASE)$(ISA_D)$(ISA_C)$(ISA_ZBB)_zicsr_zifencei$(ISA_ZICBOM)
+# Zicfilp forward-edge CFI for the S-mode core. Runtime enforcement via
+# menvcfg.LPE is deliberately not enabled by this option; it is controlled by
+# M-mode firmware and is handled separately.
+CFG_CORE_ZICFILP ?= n
+$(eval $(call cfg-depends-all,CFG_CORE_ZICFILP,CFG_RISCV_S_MODE))
+
+# Zicfilp forward-edge CFI for TAs and ldelf: senvcfg.LPE is set per user
+# context when all its executable mappings are TEE_MATTR_GUARDED.
+CFG_TA_ZICFILP ?= n
+$(eval $(call cfg-depends-all,CFG_TA_ZICFILP,CFG_WITH_USER_TA CFG_RISCV_S_MODE))
+
+# Zicfiss backward-edge CFI for user mode: return addresses are pushed
+# on a shadow stack by SSPUSH and checked by SSPOPCHK. Each user stack
+# (TA and ldelf) gets a shadow stack mapped as TEE_MATTR_SHADOW_STACK
+# and the ssp CSR follows the user context. The M-mode firmware must
+# set menvcfg.SSE, requested through the SBI FWFT extension (SBI v3.0).
+CFG_TA_ZICFISS ?= n
+$(eval $(call cfg-depends-all,CFG_TA_ZICFISS,CFG_WITH_USER_TA CFG_RISCV_S_MODE CFG_RISCV_SBI))
+
+# The CFI extensions are added to the common ISA string. LLVM 22 still
+# treats Zicfilp as experimental and uses the versioned ISA spelling.
+ifneq ($(filter y,$(CFG_CORE_ZICFILP) $(CFG_TA_ZICFILP)),)
+ifeq ($(COMPILER_core),clang)
+ISA_ZICFILP = _zicfilp1p0
+cfi-zicfilp-cflags = -menable-experimental-extensions \
+			     -mcf-branch-label-scheme=unlabeled
+cfi-zicfilp-aflags = -menable-experimental-extensions
+else
+ISA_ZICFILP = _zicfilp
+endif
+endif
+
+ifeq ($(CFG_CORE_ZICFILP),y)
+cfi-core-protection += branch
+endif
+ifeq ($(CFG_TA_ZICFILP),y)
+cfi-ta-protection += branch
+endif
+ifeq ($(CFG_TA_ZICFISS),y)
+ISA_ZICFISS = _zicfiss
+cfi-ta-protection += return
+endif
+
+riscv-isa = $(ISA_BASE)$(ISA_D)$(ISA_C)$(ISA_ZBB)_zicsr_zifencei$(ISA_ZICBOM)$(ISA_ZICFILP)$(ISA_ZICFISS)
 riscv-abi = $(ABI_BASE)$(ABI_D)
+
+# -fcf-protection=branch emits an LPAD at every indirect branch target,
+# =return wraps prologues and epilogues in SSPUSH/SSPOPCHK, =full does
+# both. GCC 15 is the first release with the option for RISC-V; refuse to
+# silently build unprotected code with an older compiler.
+ifneq ($(cfi-core-protection),)
+cfi-core-cflags := -fcf-protection=$(cfi-core-protection) \
+			   $(cfi-zicfilp-cflags)
+endif
+
+ifneq ($(cfi-ta-protection),)
+ifeq ($(cfi-ta-protection),branch return)
+cfi-ta-cflags := -fcf-protection=full $(cfi-zicfilp-cflags)
+else
+cfi-ta-cflags := -fcf-protection=$(cfi-ta-protection) $(cfi-zicfilp-cflags)
+endif
+endif
+
+ifneq ($(strip $(cfi-core-cflags) $(cfi-ta-cflags)),)
+# Probed with the ISA string: the option is rejected without the
+# matching extension in -march, so cc-option alone would not do. Do not use
+# -Werror here: unrelated driver warnings must not be treated as a missing
+# CFI compiler capability.
+cfi-cc-check := $(shell $(CCcore) -march=$(riscv-isa) \
+			-mabi=$(riscv-abi) $(sort $(cfi-core-cflags) $(cfi-ta-cflags)) \
+			-c -x c /dev/null \
+			-o /dev/null 2>/dev/null || echo unsupported)
+ifeq ($(cfi-cc-check),unsupported)
+$(error RISC-V CFI flags with -march=$(riscv-isa) not supported by $(CCcore))
+endif
+endif
+
+ifneq ($(cfi-core-cflags),)
+# ldelf inherits core-platform-{c,a}flags. Add these directly to the core
+# submodule so CFG_CORE_ZICFILP does not instrument ldelf when TA protection
+# has not been requested.
+cflagscore += $(cfi-core-cflags)
+aflagscore += $(cfi-zicfilp-aflags)
+endif
+
+ifneq ($(cfi-ta-cflags),)
+# LLVM 22 does not emit FEATURE_1_AND notes for C/C++ objects. Force-include
+# the TA development-kit header which supplies one, so linker AND merging
+# retains the property only when every linked input is protected.
+cfi-ta-cflags += -include riscv_cfi.h
+
+# ldelf runs in user mode next to the TAs and is built with the same
+# protection, see ldelf/ldelf.mk
+ldelf-platform-cflags += $(cfi-ta-cflags)
+endif
+
+# LLVM 22 also needs its experimental-extension switch when assembling the
+# LPADs in ldelf and in the TA libraries. Keep this TA-specific: core-only
+# Zicfilp must not change the ldelf or TA assembly command lines.
+ifeq ($(CFG_TA_ZICFILP),y)
+cfi-ta-aflags := $(cfi-zicfilp-aflags)
+cfi-ta-cppflags := -DCFG_TA_ZICFILP
+ldelf-platform-aflags += $(cfi-ta-aflags)
+endif
 
 CFG_WITH_VFP ?= $(CFG_RISCV_FPU)
 $(eval $(call cfg-depends-all,CFG_WITH_VFP,CFG_RISCV_FPU))
@@ -246,10 +348,12 @@ ifneq ($(filter ta_rv32,$(ta-targets)),)
 CFG_RV32_ta_rv32 := y
 arch-bits-ta_rv32 := 32
 ta_rv32-platform-cppflags += $(rv32-platform-cppflags)
+ta_rv32-platform-cppflags += $(cfi-ta-cppflags)
 ta_rv32-platform-cflags += $(rv32-platform-cflags)
 ta_rv32-platform-cflags += $(platform-cflags-optimization)
 ta_rv32-platform-cflags += $(platform-cflags-debug-info)
 ta_rv32-platform-cflags += -fpic
+ta_rv32-platform-cflags += $(cfi-ta-cflags)
 
 ifeq ($(CFG_UNWIND),y)
 ta_rv32-platform-cflags += -fno-omit-frame-pointer
@@ -258,8 +362,10 @@ endif
 ta_rv32-platform-aflags += $(platform-aflags-generic)
 ta_rv32-platform-aflags += $(platform-aflags-debug-info)
 ta_rv32-platform-aflags += $(rv32-platform-aflags)
+ta_rv32-platform-aflags += $(cfi-ta-aflags)
 
 ta_rv32-platform-cxxflags += -fpic
+ta_rv32-platform-cxxflags += $(cfi-ta-cflags)
 ta_rv32-platform-cxxflags += $(rv32-platform-cxxflags)
 ta_rv32-platform-cxxflags += $(platform-cflags-optimization)
 ta_rv32-platform-cxxflags += $(platform-cflags-debug-info)
@@ -283,10 +389,12 @@ ifneq ($(filter ta_rv64,$(ta-targets)),)
 CFG_RV64_ta_rv64 := y
 arch-bits-ta_rv64 := 64
 ta_rv64-platform-cppflags += $(rv64-platform-cppflags)
+ta_rv64-platform-cppflags += $(cfi-ta-cppflags)
 ta_rv64-platform-cflags += $(rv64-platform-cflags)
 ta_rv64-platform-cflags += $(platform-cflags-optimization)
 ta_rv64-platform-cflags += $(platform-cflags-debug-info)
 ta_rv64-platform-cflags += -fpic
+ta_rv64-platform-cflags += $(cfi-ta-cflags)
 ta_rv64-platform-cflags += $(rv64-platform-cflags-generic)
 ifeq ($(CFG_UNWIND),y)
 ta_rv64-platform-cflags += -fno-omit-frame-pointer
@@ -299,8 +407,10 @@ endif
 ta_rv64-platform-aflags += $(platform-aflags-generic)
 ta_rv64-platform-aflags += $(platform-aflags-debug-info)
 ta_rv64-platform-aflags += $(rv64-platform-aflags)
+ta_rv64-platform-aflags += $(cfi-ta-aflags)
 
 ta_rv64-platform-cxxflags += -fpic
+ta_rv64-platform-cxxflags += $(cfi-ta-cflags)
 ta_rv64-platform-cxxflags += $(platform-cflags-optimization)
 ta_rv64-platform-cxxflags += $(platform-cflags-debug-info)
 
