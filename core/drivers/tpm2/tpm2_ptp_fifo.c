@@ -82,8 +82,15 @@ static enum tpm2_result tpm2_fifo_request_locality(struct tpm2_chip *chip,
 	uint8_t buf = 0;
 	enum tpm2_result ret = TPM2_OK;
 
-	if (chip->locality >= 0)
-		return TPM2_ERR_BUSY;
+	/*
+	 * A locality still active here was left behind by an error path:
+	 * cancel and release it rather than lock the TPM out until reboot.
+	 */
+	if (chip->locality >= 0) {
+		ret = tpm2_fifo_end(chip);
+		if (ret)
+			return ret;
+	}
 
 	/* first check if locality is active FIFO.activeLocality == 1 */
 	if (tpm2_fifo_check_locality(chip, loc)) {
