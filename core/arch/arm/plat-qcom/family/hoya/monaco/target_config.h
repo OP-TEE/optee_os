@@ -14,6 +14,8 @@
 #define DRAM1_BASE			ULL(0x800000000)
 #define DRAM1_SIZE			ULL(0x800000000)
 
+#define RAMBLUR_PIMEM_REG_BASE		UL(0x610000)
+
 /*
  * The Trusted Apps region of the pIMEM vault in the QCS8300 LE memory map.
  * It ends where the DBI dump region starts, 0xd3300000.
