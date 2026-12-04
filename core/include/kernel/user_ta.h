@@ -30,6 +30,10 @@ SLIST_HEAD(load_seg_head, load_seg);
  * @storage_enums:	List of storage enumerators opened by this TA
  * @uctx:		Generic user mode context
  * @ctx:		Generic TA context
+ * @ta_version:		SVN of the authenticated main TA image
+ * @ta_version_valid:	Whether the main image supplied an authenticated SVN
+ * @main_bin_handle:	Main binary handle plus one; zero before opening,
+ *			UINT32_MAX after closing
  */
 struct user_ta_ctx {
 	struct tee_ta_session_head open_sessions;
@@ -38,6 +42,9 @@ struct user_ta_ctx {
 	struct tee_storage_enum_head storage_enums;
 	struct user_mode_ctx uctx;
 	struct tee_ta_ctx ta_ctx;
+	uint32_t ta_version;
+	bool ta_version_valid;
+	uint32_t main_bin_handle;
 };
 
 #ifdef CFG_WITH_USER_TA
