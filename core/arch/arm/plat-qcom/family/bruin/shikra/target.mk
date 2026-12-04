@@ -3,6 +3,7 @@ CFG_DRIVERS_QCOM_CLK ?= y
 
 ifneq ($(CFG_INSECURE),y)
 CFG_QCOM_QFPROM ?= y
+CFG_QCOM_QFPROM_FUSEPROV ?= y
 endif
 
 CFG_QCOM_TLMM ?= y
@@ -32,6 +33,14 @@ $(call force,CFG_QCOM_QFPROM_ARB_MRC,y)
 # locked on every boot.
 CFG_QCOM_MRC_ACTIVATION_BITMASK ?= 0
 CFG_QCOM_MRC_REVOCATION_BITMASK ?= 0
+endif
+
+ifeq ($(CFG_QCOM_QFPROM),y)
+$(call force,CFG_QCOM_QFPROM_RPM_CLIENT,y)
+endif
+
+ifeq ($(CFG_QCOM_QFPROM_RPM_CLIENT),y)
+$(call force,CFG_QCOM_RPM_CLIENT,y)
 endif
 
 $(call force,CFG_QCOM_CSRNG,y)
