@@ -17,4 +17,6 @@ subdirs-$(CFG_QCOM_XPUV4) += xpu
 subdirs-$(CFG_QCOM_TLMM) += tlmm
 subdirs-$(CFG_QCOM_ICB) += icb
 subdirs-$(CFG_QCOM_SMEM) += smem
-subdirs-$(CFG_QCOM_CHIPINFO) += socinfo
+ifneq ($(filter y,$(CFG_QCOM_CHIPINFO) $(CFG_QCOM_PLATFORMINFO)),)
+subdirs-y += socinfo
+endif
