@@ -10,7 +10,11 @@
 
 #include "cdsp.h"
 #include "lpass.h"
+#include "pas_iris.h"
 #include "pas_subsys.h"
+#include "venus.h"
+
+static struct pas_iris_data venus_data;
 
 static struct qcom_pas_subsys subsystems[] = {
 	{
@@ -34,6 +38,17 @@ static struct qcom_pas_subsys subsystems[] = {
 		},
 		.ops = &cdsp_ops,
 		.reset_seq = QCOM_PAS_RESET_CLK_ENABLE,
+	},
+	{
+		.data = {
+			.pas_id = PAS_ID_IRIS,
+			.base.pa = VENUS_BASE,
+			.size = VENUS_SIZE,
+			.map_type = MEM_AREA_IO_NSEC,
+			.subsystem_data = &venus_data,
+		},
+		.ops = &venus_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
 	},
 };
 
