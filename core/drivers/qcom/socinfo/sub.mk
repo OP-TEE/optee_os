@@ -4,3 +4,4 @@
 #
 
 srcs-$(CFG_QCOM_CHIPINFO)	+= chipinfo.c
+srcs-$(CFG_QCOM_PLATFORMINFO)	+= platforminfo.c

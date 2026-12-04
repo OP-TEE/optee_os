@@ -15,7 +15,7 @@
 
 /*
  * Layout of the socinfo SMEM item populated by the boot firmware and shared
- * by the Qualcomm SoC information drivers. This is a fixed firmware ABI.
+ * by the Chipinfo and PlatformInfo drivers. This is a fixed firmware ABI.
  *
  * Each format version appends fields at the end of the structure, and boot
  * firmware only populates fields up to the version it reports. Only the
@@ -30,6 +30,9 @@
 
 /* First format version defining a field */
 #define SOCINFO_FORMAT_V1	1U	/* chip_id, chip_version */
+#define SOCINFO_FORMAT_V3	3U	/* platform_type */
+#define SOCINFO_FORMAT_V4	4U	/* platform_version */
+#define SOCINFO_FORMAT_V6	6U	/* platform_subtype */
 #define SOCINFO_FORMAT_V12	12U	/* chip_family */
 
 #define SOCINFO_BUILD_ID_LENGTH		32
