@@ -83,6 +83,7 @@ endif
 
 ifeq ($(CFG_RISCV_SBI_MPXY_RPMI),y)
 $(call force,CFG_RISCV_SBI_MPXY,y)
+$(call force,CFG_RISCV_RPMI,y)
 endif
 
 # 'y' to enable the RPMI channels, which let the drivers of the RPMI service

@@ -3,6 +3,8 @@
  * Copyright (c) 2025 NXP
  */
 
+#include <drivers/rpmi_channel.h>
+#include <inttypes.h>
 #include <riscv.h>
 #include <rpmi.h>
 #include <sbi.h>
@@ -10,8 +12,58 @@
 #include <sbi_mpxy_rpmi.h>
 #include <stdlib.h>
 #include <string.h>
+#include <tee_api_types.h>
+#include <trace.h>
+#include <util.h>
 
 struct sbi_mpxy_rpmi_context *sbi_mpxy_rpmi_ctx;
+
+static TEE_Result
+mpxy_rpmi_send_with_response(struct rpmi_channel *chan, uint32_t service_id,
+			     const void *req, size_t req_len, void *resp,
+			     size_t max_resp_len, size_t *resp_len)
+{
+	struct sbi_mpxy_rpmi_channel *channel =
+		container_of(chan, struct sbi_mpxy_rpmi_channel, rpmi_chan);
+	struct sbi_mpxy_rpmi_message message = { };
+
+	sbi_mpxy_rpmi_init_send_with_response(&message, service_id,
+					      (void *)req, req_len, resp,
+					      max_resp_len);
+	if (sbi_mpxy_rpmi_send_data(channel, &message))
+		return TEE_ERROR_GENERIC;
+	if (message.error)
+		return sbi_mpxy_to_tee_result(message.error);
+
+	*resp_len = message.data.response_len;
+
+	return TEE_SUCCESS;
+}
+
+static const struct rpmi_channel_ops mpxy_rpmi_channel_ops = {
+	.send_with_response = mpxy_rpmi_send_with_response,
+};
+
+/* Let the RPMI drivers reach the service group of a probed channel */
+static void mpxy_rpmi_register_channel(struct sbi_mpxy_rpmi_channel *channel,
+				       unsigned long shmem_size)
+{
+	struct rpmi_channel *chan = &channel->rpmi_chan;
+
+	if (!(channel->attrs.capability & SBI_MPXY_CHAN_CAP_SEND_WITH_RESP))
+		return;
+
+	chan->ops = &mpxy_rpmi_channel_ops;
+	chan->id = channel->channel_id;
+	chan->spec_version = channel->attrs.msg_proto_version;
+	chan->servicegroup_id = channel->rpmi_attrs.servicegroup_id;
+	chan->servicegroup_version = channel->rpmi_attrs.servicegroup_version;
+	chan->max_msg_len = MIN(shmem_size, channel->attrs.msg_max_len);
+
+	if (rpmi_channel_register(chan))
+		EMSG("Failed to register RPMI channel %#"PRIx32,
+		     channel->channel_id);
+}
 
 /**
  * @brief Probes available MPXY channels supporting the RPMI protocol.
@@ -126,6 +178,10 @@ void sbi_mpxy_rpmi_probe_channels(void)
 	}
 
 	sbi_mpxy_rpmi_ctx->channel_count = valid_channels;
+	for (i = 0; i < valid_channels; i++)
+		mpxy_rpmi_register_channel(&sbi_mpxy_rpmi_ctx->channels[i],
+					   mpxy_shmem_size);
+
 	return;
 
 error:

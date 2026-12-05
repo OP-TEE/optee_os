@@ -11,6 +11,7 @@
 #ifndef __ASSEMBLER__
 
 #include <compiler.h>
+#include <drivers/rpmi_channel.h>
 #include <encoding.h>
 #include <rpmi.h>
 #include <sbi_mpxy.h>
@@ -80,6 +81,7 @@ struct sbi_mpxy_rpmi_message {
  * @attrs:          Basic MPXY channel attributes (protocol ID, max len, etc.)
  * @rpmi_attrs:     RPMI-specific channel attributes (service group, MSI, etc.)
  * @notif:          Pointer to allocated buffer for receiving notifications
+ * @rpmi_chan:      RPMI channel registered for the service group
  */
 struct sbi_mpxy_rpmi_channel {
 	uint32_t hart_id;
@@ -87,6 +89,7 @@ struct sbi_mpxy_rpmi_channel {
 	struct sbi_mpxy_channel_attrs attrs;
 	struct sbi_mpxy_rpmi_channel_attrs rpmi_attrs;
 	struct sbi_mpxy_notification_data *notif;
+	struct rpmi_channel rpmi_chan;
 #if defined(CFG_RISCV_SBI_MPXY_RPMI_MSI)
 	/* Notification state, see sbi_mpxy_rpmi_msi.c */
 	bool have_events_state;
