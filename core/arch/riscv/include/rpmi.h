@@ -11,6 +11,10 @@
 #include <compiler.h>
 #include <stdint.h>
 
+/* RPMI specification and service group version encoding */
+#define RPMI_VERSION(major, minor) \
+	(((uint32_t)(major) << 16) | ((uint32_t)(minor) & 0xffff))
+
 /* RPMI error codes */
 enum rpmi_error_codes {
 	RPMI_SUCCESS			= 0,
