@@ -11,6 +11,10 @@
 #include <compiler.h>
 #include <stdint.h>
 
+/* RPMI specification and service group version encoding */
+#define RPMI_VERSION(major, minor) \
+	(((uint32_t)(major) << 16) | ((uint32_t)(minor) & 0xffff))
+
 /* RPMI error codes */
 enum rpmi_error_codes {
 	RPMI_SUCCESS			= 0,
@@ -121,6 +125,63 @@ enum rpmi_servicegroup_id {
 	/* Vendor/Implementation-specific service groups range */
 	RPMI_SRVGRP_VENDOR_START = 0x8000,
 	RPMI_SRVGRP_VENDOR_END = 0xFFFF,
+};
+
+/* Notification states used by the ENABLE_NOTIFICATION service of a group */
+#define RPMI_NOTIFICATION_DISABLE	0
+#define RPMI_NOTIFICATION_ENABLE	1
+#define RPMI_NOTIFICATION_GET_STATE	2
+
+struct rpmi_enable_notification_req {
+	uint32_t event_id;
+	uint32_t req_state;
+};
+
+struct rpmi_enable_notification_resp {
+	int32_t status;
+	uint32_t current_state;
+};
+
+/* RPMI REQUEST_FORWARD service group */
+enum rpmi_reqfwd_service_id {
+	RPMI_REQFWD_SRV_ENABLE_NOTIFICATION = 0x01,
+	RPMI_REQFWD_SRV_RETRIEVE_CURRENT_MESSAGE = 0x02,
+	RPMI_REQFWD_SRV_COMPLETE_CURRENT_MESSAGE = 0x03,
+};
+
+enum rpmi_reqfwd_event_id {
+	RPMI_REQFWD_EVENT_NEW_MESSAGE = 0x01,
+};
+
+struct rpmi_reqfwd_retrieve_current_message_req {
+	uint32_t start_index;
+};
+
+/*
+ * struct rpmi_reqfwd_retrieve_current_message_resp - Part of the current
+ * forwarded message
+ * @status:           RPMI error code
+ * @remaining:        Bytes of the message left after this part
+ * @returned:         Bytes of the message carried in @request_message
+ * @request_message:  Part of the forwarded RPMI message, header included,
+ *                    starting at the requested index
+ */
+struct rpmi_reqfwd_retrieve_current_message_resp {
+	int32_t status;
+	uint32_t remaining;
+	uint32_t returned;
+	uint8_t request_message[];
+};
+
+/*
+ * struct rpmi_reqfwd_complete_current_message_resp - Result of completing
+ * the current forwarded message
+ * @status:           RPMI error code
+ * @num_messages:     Forwarded messages still available for retrieval
+ */
+struct rpmi_reqfwd_complete_current_message_resp {
+	int32_t status;
+	uint32_t num_messages;
 };
 
 #endif /*__ASSEMBLER__*/
