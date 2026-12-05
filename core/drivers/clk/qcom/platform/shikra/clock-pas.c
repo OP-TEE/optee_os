@@ -93,7 +93,7 @@ static TEE_Result turing_setup(void)
 		     SLEEP_CBCR_CLKEN_BIT);
 	io_setbits32(turing + TURING_QDSP6SS_CORE_CBCR, CORE_CBCR_CLKEN_BIT);
 	/* nTURINGQ6DbgVal has no equivalent debug-policy API; always 0. */
-	io_write32(turing + TURING_QDSP6SS_DBG_CFG, 0);
+	io_write32(turing + TURING_QDSP6SS + QDSP6SS_DBG_CFG, 0);
 
 	return TEE_SUCCESS;
 }
@@ -104,7 +104,7 @@ static TEE_Result turing_enable_processor(void)
 	vaddr_t turing = io_pa_or_va(&turing_io, TURING_SIZE);
 	TEE_Result res = TEE_SUCCESS;
 
-	io_write32(turing + TURING_QDSP6SS_RET_CFG, 0);
+	io_write32(turing + TURING_QDSP6SS + QDSP6SS_RET_CFG, 0);
 	res = qcom_qdsp6ss_boot_fsm(turing + TURING_QDSP6SS,
 				    QDSP6SS_BOOT_FSM_TIMEOUT_US);
 	if (res != TEE_SUCCESS)
@@ -137,7 +137,8 @@ static TEE_Result turing_reset_processor(void)
 	struct io_pa_va tcsr_io = { .pa = CORE_TOP_CSR_BASE };
 	vaddr_t tcsr = io_pa_or_va(&tcsr_io, CORE_TOP_CSR_SIZE);
 
-	io_setbits32(turing + TURING_QDSP6SS_RET_CFG, RET_CFG_RET_ARES_ENA_BIT);
+	io_setbits32(turing + TURING_QDSP6SS + QDSP6SS_RET_CFG,
+		     QDSP6SS_RET_CFG_RET_ARES_ENA);
 
 	io_clrbits32(clk_ctl + GCC_TURING_CFG_AHB_CBCR,
 		     TURING_CFG_AHB_CBCR_CLK_ENABLE_BIT);

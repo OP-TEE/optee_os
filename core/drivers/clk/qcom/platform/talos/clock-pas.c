@@ -6,6 +6,7 @@
 #include <drivers/clk.h>
 #include <drivers/clk_qcom.h>
 #include <drivers/qcom/clk/clk_pas.h>
+#include <drivers/qcom_qdsp6ss.h>
 #include <inttypes.h>
 #include <io.h>
 #include <kernel/delay.h>
