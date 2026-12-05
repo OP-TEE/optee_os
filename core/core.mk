@@ -5,6 +5,7 @@ sm := core
 sm-$(sm) := y
 
 arch-dir	:= core/arch/$(ARCH)
+devicetree-dir	:= core/devicetree
 platform-dir	:= $(arch-dir)/plat-$(PLATFORM)
 include $(platform-dir)/conf.mk
 include mk/config.mk

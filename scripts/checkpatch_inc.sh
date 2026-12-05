@@ -11,7 +11,7 @@ CHECKPATCH_IGNORE=$(echo \
 		lib/libutee/include/elf_common.h \
 		core/arch/arm/include/arm{32,64}.h \
 		core/arch/arm/plat-ti/api_monitor_index_a{9,15}.h \
-		core/arch/arm/dts \
+		core/devicetree/dts \
 		ta/pkcs11/scripts/verify-helpers.sh \
 		core/lib/qcbor \
 		core/arch/riscv/include/encoding.h )
