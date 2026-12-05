@@ -47,6 +47,8 @@ endif
 ifeq ($(CFG_WITH_USER_TA),y)
 srcs-y += user_ta.c
 srcs-$(CFG_REE_FS_TA) += ree_fs_ta.c
+srcs-$(call cfg-one-enabled,CFG_REE_FS_TA CFG_SECSTOR_TA_MGMT_PTA) += \
+	ree_fs_ta_version.c
 srcs-$(CFG_EARLY_TA) += early_ta.c
 srcs-$(CFG_SECSTOR_TA) += secstor_ta.c
 endif

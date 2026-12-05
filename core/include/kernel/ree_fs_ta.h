@@ -12,5 +12,7 @@
 TEE_Result ree_fs_check_update_ta_version(const uint8_t uuid[sizeof(TEE_UUID)],
 					  uint32_t version);
 
+TEE_Result ree_fs_check_update_subkey_version(const uint8_t *uuid,
+					      uint32_t version);
 
 #endif /*__KERNEL_REE_FS_TA_H*/
