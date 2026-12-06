@@ -35,7 +35,7 @@ register_phys_mem(MEM_AREA_IO_NSEC, LPASS_AUDIO_CC_BASE, LPASS_AUDIO_CC_SIZE);
  * Halt the bus master port of TCSR halt block @halt, @name in messages;
  * the restart that follows runs either way.
  */
-static void halt_port(vaddr_t halt, const char *name)
+static void halt_port(vaddr_t halt, const char *name __maybe_unused)
 {
 	if (qcom_q6_halt(halt + TCSR_HALTREQ, halt + TCSR_HALTACK))
 		EMSG("%s halt not acknowledged", name);
