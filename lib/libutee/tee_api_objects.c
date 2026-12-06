@@ -532,8 +532,22 @@ TEE_Result TEE_CopyObjectAttributes1(TEE_ObjectHandle destObject,
 	if ((dst_info.handle_flags & TEE_HANDLE_FLAG_INITIALIZED))
 		TEE_Panic(0);
 
+	/* Core also allows copying attributes into a pure data object. */
+	if (src_info.obj_size > dst_info.max_obj_size ||
+	    (dst_info.obj_type == TEE_TYPE_DATA &&
+	     src_info.obj_type != TEE_TYPE_DATA))
+		return __utee_maskable_panic(TEE_ERROR_BAD_PARAMETERS,
+					     TEE_PANIC_BAD_PARAMETERS);
+
 	res = _utee_cryp_obj_copy((unsigned long)destObject,
 				  (unsigned long)srcObject);
+
+	/*
+	 * With both handles and their states checked above, BAD_PARAMETERS
+	 * from the copy syscall means that the object types are incompatible.
+	 */
+	if (res == TEE_ERROR_BAD_PARAMETERS)
+		return __utee_maskable_panic(res, TEE_PANIC_BAD_PARAMETERS);
 
 exit:
 	if (res != TEE_SUCCESS &&
