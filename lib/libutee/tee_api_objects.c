@@ -588,8 +588,23 @@ TEE_Result TEE_OpenPersistentObject(uint32_t storageID, const void *objectID,
 {
 	TEE_Result res;
 	uint32_t obj;
+	const uint32_t valid_flags = TEE_DATA_FLAG_ACCESS_READ |
+					     TEE_DATA_FLAG_ACCESS_WRITE |
+					     TEE_DATA_FLAG_ACCESS_WRITE_META |
+					     TEE_DATA_FLAG_SHARE_READ |
+					     TEE_DATA_FLAG_SHARE_WRITE;
 
 	__utee_check_out_annotation(object, sizeof(*object));
+
+	if (flags & ~valid_flags)
+		TEE_Panic(TEE_ERROR_BAD_PARAMETERS);
+
+	if (objectIDLen > TEE_OBJECT_ID_MAX_LEN) {
+		res = __utee_maskable_panic(TEE_ERROR_BAD_PARAMETERS,
+					    TEE_PANIC_BAD_PARAMETERS);
+		*object = TEE_HANDLE_NULL;
+		return res;
+	}
 
 	res = _utee_storage_obj_open(storageID, objectID, objectIDLen, flags,
 				     &obj);
