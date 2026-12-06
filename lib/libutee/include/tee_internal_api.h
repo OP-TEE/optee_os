@@ -69,6 +69,7 @@ TEE_Result TEE_GetNextProperty(TEE_PropSetHandle enumerator);
 /* System API - Misc */
 
 void TEE_Panic(TEE_Result panicCode);
+TEE_Result TEE_MaskPanics(bool mask);
 
 /* System API - Internal Client API */
 
