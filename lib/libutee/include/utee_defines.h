@@ -346,6 +346,13 @@ static inline size_t __tee_alg_get_digest_size(uint32_t algo)
         }                                                   \
     } while (0)
 
+/* Flags accepted by the persistent object open syscall. */
+#define UTEE_STORAGE_OBJ_OPEN_FLAGS (TEE_DATA_FLAG_ACCESS_READ | \
+				    TEE_DATA_FLAG_ACCESS_WRITE | \
+				    TEE_DATA_FLAG_ACCESS_WRITE_META | \
+				    TEE_DATA_FLAG_SHARE_READ | \
+				    TEE_DATA_FLAG_SHARE_WRITE)
+
 /* ------------------------------------------------------------ */
 /* OTP mapping                                                  */
 /* ------------------------------------------------------------ */
