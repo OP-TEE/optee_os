@@ -20,12 +20,31 @@
 
 /* System API - Misc */
 
+/* The TA manager serializes entry into a user TA instance. */
+static bool panics_masked;
+
 void TEE_Panic(TEE_Result panicCode)
 {
 	_utee_panic(panicCode);
 #ifdef __COVERITY__
 	__coverity_panic__();
 #endif
+}
+
+TEE_Result TEE_MaskPanics(bool mask)
+{
+	panics_masked = mask;
+	return TEE_SUCCESS;
+}
+
+TEE_Result __utee_maskable_panic(TEE_Result panic_code,
+				 TEE_Result masked_result)
+{
+	if (panics_masked)
+		return masked_result;
+
+	TEE_Panic(panic_code);
+	return panic_code;
 }
 
 static void check_res(const char *msg __maybe_unused, TEE_Result res)

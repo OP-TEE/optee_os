@@ -8,6 +8,9 @@
 #include <tee_api_types.h>
 #include <utee_types.h>
 
+/* The caller must check that the API permits returning in this state. */
+TEE_Result __utee_maskable_panic(TEE_Result panic_code,
+				 TEE_Result masked_result);
 
 void __utee_from_attr(struct utee_attribute *ua, const TEE_Attribute *attrs,
 			uint32_t attr_count);
