@@ -534,6 +534,14 @@ TEE_Result TEE_CopyObjectAttributes1(TEE_ObjectHandle destObject,
 	res = _utee_cryp_obj_copy((unsigned long)destObject,
 				  (unsigned long)srcObject);
 
+	/*
+	 * With both handles and their states checked above, BAD_PARAMETERS
+	 * from the copy syscall means that the object types or sizes are
+	 * incompatible.
+	 */
+	if (res == TEE_ERROR_BAD_PARAMETERS)
+		return __utee_maskable_panic(res, TEE_PANIC_BAD_PARAMETERS);
+
 exit:
 	if (res != TEE_SUCCESS &&
 	    res != TEE_ERROR_CORRUPT_OBJECT &&
