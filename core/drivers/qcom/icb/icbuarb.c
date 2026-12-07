@@ -14,6 +14,7 @@
 #include <drivers/qcom/rpmh/rpmh_client.h>
 
 #include <drivers/qcom/icb/icbuarb.h>
+#include "icb_client_pool.h"
 #include "icbuarbi.h"
 
 #define BCM_VOTETABLE_COMMIT_BMSK		0x40000000
@@ -36,24 +37,9 @@
 #define ICB_REQ_POOL_ENTRIES	(ICB_MAX_CLIENTS * ICB_REQUEST_LIST_SIZE)
 #endif
 
-static struct icb_client   icb_client_backing[ICB_MAX_CLIENTS];
 static struct icb_bw_req  *icb_req_backing[ICB_REQ_POOL_ENTRIES];
 
 static uint32_t icb_req_pool_next;
-
-static struct icb_client *icb_client_pool_alloc(void)
-{
-	uint32_t i;
-
-	for (i = 0; i < ICB_MAX_CLIENTS; i++) {
-		if (!icb_client_backing[i].in_use) {
-			icb_client_backing[i].in_use = true;
-			return &icb_client_backing[i];
-		}
-	}
-
-	return NULL;
-}
 
 static struct icb_bw_req **icb_req_pool_alloc_n(uint32_t count)
 {
@@ -397,20 +383,15 @@ struct icb_client *icbuarb_create_client(enum icbid_master master,
 					 enum icbid_slave slave)
 {
 	uint32_t i;
+	struct icb_route *route;
 	struct icb_client *handle = NULL;
 
 	if (!info)
 		return NULL;
 
-	for (i = 0; i < info->num_routes; i++) {
-		if (info->routes[i] &&
-		    info->routes[i]->master == master &&
-		    info->routes[i]->slave  == slave) {
-			break;
-		}
-	}
-
-	if (i >= info->num_routes)
+	route = icb_route_lookup(info->routes, info->num_routes, master,
+				 slave);
+	if (!route)
 		return NULL;
 
 	mutex_lock(&icb_lock);
@@ -423,20 +404,20 @@ struct icb_client *icbuarb_create_client(enum icbid_master master,
 
 	handle->master = master;
 	handle->slave  = slave;
-	handle->route  = info->routes[i];
+	handle->route  = route;
 	memset(&handle->curr_req, 0, sizeof(struct icb_bw_req));
 
-	for (i = 0; i < handle->route->num_hops; i++) {
-		if (handle->route->hops[i].master) {
-			struct icb_master *m = handle->route->hops[i].master;
+	for (i = 0; i < route->num_hops; i++) {
+		if (route->hops[i].master) {
+			struct icb_master *m = route->hops[i].master;
 
 			if (!add_sw_node_request(&m->request_list,
 						 &handle->curr_req)) {
 				break;
 			}
 		}
-		if (handle->route->hops[i].slave) {
-			struct icb_slave *s = handle->route->hops[i].slave;
+		if (route->hops[i].slave) {
+			struct icb_slave *s = route->hops[i].slave;
 
 			if (!add_sw_node_request(&s->request_list,
 						 &handle->curr_req)) {
@@ -445,7 +426,7 @@ struct icb_client *icbuarb_create_client(enum icbid_master master,
 		}
 	}
 
-	if (i < handle->route->num_hops) {
+	if (i < route->num_hops) {
 		EMSG("ICB: create_client failed: master %u slave %u pool full",
 		     (unsigned int)master, (unsigned int)slave);
 		icbuarb_destroy_client_internal(handle);
@@ -511,18 +492,16 @@ bool icbuarb_issue_request(struct icb_client *handle, struct icb_bw_req *req)
 bool icbuarb_destroy_client(struct icb_client *handle)
 {
 	struct icb_bw_req req;
-	bool ret = false;
+	bool ret;
 
 	if (!handle)
 		return false;
 
 	memset(&req, 0, sizeof(req));
-	if (!icbuarb_issue_request(handle, &req))
-		return false;
+	ret = icbuarb_issue_request(handle, &req);
 
 	mutex_lock(&icb_lock);
 	icbuarb_destroy_client_internal(handle);
-	ret = true;
 	mutex_unlock(&icb_lock);
 
 	return ret;
