@@ -1143,6 +1143,11 @@ ifeq ($(CFG_FFA_SERVICE),y)
 $(call force,CFG_NS_VIRTUALIZATION,n)
 endif
 
+# Test a real memory share between two OP-TEE partitions.
+CFG_FFA_MEMORY_TEST ?= n
+$(eval $(call cfg-depends-all,CFG_FFA_MEMORY_TEST,CFG_FFA_SERVICE \
+	 CFG_CORE_DYN_SHM CFG_TEE_CORE_EMBED_INTERNAL_TESTS CFG_DT))
+
 ifeq ($(filter y, $(CFG_CORE_SEL1_SPMC) $(CFG_CORE_SEL2_SPMC) \
 		  $(CFG_CORE_EL3_SPMC)),y)
 # FF-A case, handled via the FF-A ABI

@@ -135,5 +135,8 @@
 #define PTA_INVOKE_TESTS_STACK_PROTECTOR_CANARY		BIT(2)
 #define PTA_INVOKE_TESTS_STACK_PROTECTOR_DETECTED	BIT(3)
 
+/* Share memory with a peer OP-TEE partition and verify its reply. */
+#define PTA_INVOKE_TESTS_CMD_FFA_MEMORY		15
+
 #endif /*__PTA_INVOKE_TESTS_H*/
 
