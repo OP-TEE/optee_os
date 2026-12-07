@@ -36,8 +36,8 @@ TEE_Result pas_sig_auth_verify_image(const struct pas_mbn *hs,
  * sharing the counter may have raised the floor since INIT_IMAGE checked
  * this one, so an image now below the floor is refused with
  * TEE_ERROR_SECURITY. The floor only applies with secure boot, so nothing
- * changes when @secboot_state is PAS_SECBOOT_OFF or anti-rollback is not
- * enabled.
+ * changes when @secboot_state is PAS_SECBOOT_OFF. Nothing is checked or
+ * advanced either unless CFG_QCOM_PAS_ARB is enabled.
  */
 TEE_Result pas_sig_auth_commit_rollback(const struct pas_mbn *hs,
 					uint32_t pas_id,
