@@ -352,7 +352,10 @@ static TEE_Result check_anti_rollback(const struct pas_mbn *hs,
 	uint32_t image_ver = 0;
 	uint32_t dev_ver = 0;
 
-	res = get_arb_rollback_state(hs, pas_id, &image_ver, &dev_ver);
+	if (!IS_ENABLED(CFG_QCOM_PAS_ARB))
+		return TEE_SUCCESS;
+
+	res = get_arb_rollback_state(hs, pas_id, &meta, &dev_ver);
 	if (res)
 		return res;
 
@@ -372,6 +375,9 @@ TEE_Result pas_sig_auth_commit_rollback(const struct pas_mbn *hs,
 	TEE_Result res = TEE_ERROR_GENERIC;
 	uint32_t image_ver = 0;
 	uint32_t dev_ver = 0;
+
+	if (!IS_ENABLED(CFG_QCOM_PAS_ARB))
+		return TEE_SUCCESS;
 
 	if (secboot_state == PAS_SECBOOT_OFF)
 		return TEE_SUCCESS;
