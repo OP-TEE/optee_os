@@ -39,6 +39,18 @@ endif
 $(call force,CFG_QCOM_CSRNG,y)
 CFG_WITH_SOFTWARE_PRNG ?= n
 
+# ICB (RPM variant) depends on both CLK_CFG and RPM_CLIENT. Off by
+# default: it needs Shikra's clk_cfg.c and the qcom_clk_rpm_get_id()/
+# qcom_clk_rpm_request() helpers it calls into, both of which land
+# with OP-TEE/optee_os#8122 (open).
+CFG_QCOM_ICB_RPM ?= n
+ifeq ($(CFG_QCOM_ICB_RPM),y)
+$(call force,CFG_QCOM_CLK_CFG,y)
+$(call force,CFG_QCOM_RPM_CLIENT,y)
+# u_data.c creates 3 clients.
+CFG_QCOM_ICB_MAX_CLIENTS ?= 3
+endif
+
 CFG_QCOM_RPM_CLIENT ?= y
 ifeq ($(CFG_QCOM_RPM_CLIENT),y)
 $(call force,CFG_QCOM_RPM_TRANSPORT_GLINK,y)
