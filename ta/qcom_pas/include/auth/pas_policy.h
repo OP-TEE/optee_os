@@ -6,6 +6,7 @@
 #ifndef __AUTH_PAS_POLICY_H
 #define __AUTH_PAS_POLICY_H
 
+#include <qcom_sw_type.h>
 #include <stdint.h>
 #include <tee_api_types.h>
 
@@ -32,12 +33,13 @@
 
 /*
  * Fuse counter holding a subsystem's anti-rollback floor. A table entry that
- * leaves it out gets the HLOS one, the only one that is wired up.
+ * leaves it out gets the HLOS one. The separate banks are only wired up with
+ * CFG_QCOM_PAS_ARB_SEP_BANK, and the SW_ID selects the bank within them.
  */
 enum pas_arb_fuse_bank {
-	PAS_ARB_HLOS_FUSE_BANK = 0,
-	PAS_ARB_UEFI_FUSE_BANK,
-	PAS_ARB_SEPARATE_FUSE_BANK,
+	PIL_HLOS_FUSE_BANK = 0,
+	PIL_UEFI_FUSE_BANK,
+	PIL_SEPARATE_FUSE_BANK,
 };
 
 struct pas_policy_entry {

@@ -319,122 +319,205 @@ static TEE_Result verify_oem_signature(const struct pas_mbn *hs,
 	return TEE_SUCCESS;
 }
 
-static TEE_Result get_arb_rollback_state(const struct pas_mbn *hs,
-					 uint32_t pas_id,
-					 uint32_t *image_ver,
-					 uint32_t *dev_ver)
+/*
+ * Where the anti-rollback version of an image is kept. There is one store per
+ * kind of backing, selected per image by get_rollback_store(), so that the
+ * check and the commit do not depend on which one is in use.
+ */
+struct pas_arb_state {
+	/* SW_ID the version is kept for, where the store is keyed by it */
+	uint32_t sw_id;
+	/* Version of the image being loaded */
+	uint32_t image_ver;
+	/* Version the device will not go below */
+	uint32_t dev_ver;
+	/* False if the store tracks no version for the image */
+	bool valid;
+};
+
+struct pas_arb_store {
+	/* Read the version of the image and the one held by the device */
+	TEE_Result (*get_state)(const struct pas_mbn *hs, uint32_t pas_id,
+				struct pas_arb_state *state);
+	/* Raise the version held by the device to that of the image */
+	TEE_Result (*advance)(const struct pas_arb_state *state);
+};
+
+/* Shared PIL counter, one version for all the images */
+static TEE_Result hlos_get_state(const struct pas_mbn *hs, uint32_t pas_id,
+				 struct pas_arb_state *state)
 {
-	enum pas_arb_fuse_bank bank = PAS_ARB_HLOS_FUSE_BANK;
+	enum pas_arb_fuse_bank bank = PIL_HLOS_FUSE_BANK;
 	TEE_Result res = TEE_ERROR_GENERIC;
 
 	res = pas_policy_expected_arb_bank(pas_id, &bank);
 	if (res)
 		return res;
-	if (bank != PAS_ARB_HLOS_FUSE_BANK) {
+	if (bank != PIL_HLOS_FUSE_BANK) {
 		EMSG("PAS ARB: pas_id=%#"PRIx32" needs a dedicated fuse bank",
 		     pas_id);
 		return TEE_ERROR_NOT_SUPPORTED;
 	}
 
-	res = pas_meta_get_anti_rollback(hs, image_ver);
+	res = pas_meta_get_anti_rollback(hs, &state->image_ver);
 	if (res) {
 		EMSG("PAS ARB: bad or missing OEM metadata");
 		return res;
 	}
 
-	return pas_fuse_get_pil_rollback_version(dev_ver);
+	state->valid = true;
+
+	return pas_fuse_get_pil_rollback_version(&state->dev_ver);
+}
+
+static TEE_Result hlos_advance(const struct pas_arb_state *state)
+{
+	return pas_fuse_blow_pil_rollback_version(state->image_ver);
 }
 
 /*
- * Image ARB tracked by TME: the version is kept per SW_ID rather than in a
- * shared counter. @valid is false when TME tracks no version for the image,
- * in which case anti-rollback does not apply to it.
+ * Kept by TME, per SW_ID rather than in a shared counter. TME advances the
+ * version on its own, from the image that was authenticated.
  */
-static TEE_Result get_tme_rollback_state(const struct pas_hash_segment_info *hs,
-					 uint32_t *image_ver,
-					 uint32_t *dev_ver, bool *valid)
+static TEE_Result tme_get_state(const struct pas_mbn *hs,
+				uint32_t pas_id __unused,
+				struct pas_arb_state *state)
 {
-	struct pas_oem_metadata meta = { };
 	TEE_Result res = TEE_ERROR_GENERIC;
 
-	res = pas_meta_get(hs, &meta);
+	res = pas_meta_get_anti_rollback(hs, &state->image_ver);
 	if (res) {
 		EMSG("PAS ARB: bad or missing OEM metadata");
 		return res;
 	}
 
-	*image_ver = meta.anti_rollback;
+	res = pas_meta_get_sw_id(hs, &state->sw_id);
+	if (res) {
+		EMSG("PAS ARB: bad or missing OEM metadata");
+		return res;
+	}
 
-	return pas_fuse_get_arb_version(meta.sw_id, dev_ver, valid);
+	return pas_fuse_get_arb_version(state->sw_id, &state->dev_ver,
+					&state->valid);
 }
 
-static TEE_Result check_anti_rollback(const struct pas_hash_segment_info *hs,
-				      uint32_t pas_id)
+static TEE_Result tme_advance(const struct pas_arb_state *state __unused)
+{
+	return pas_fuse_update_rollback_version();
+}
+
+/*
+ * Fuse bank of the image's own, selected by its SW_ID from the policy. The
+ * version is kept in the row the platform maps that SW_ID to, which several
+ * images may share. It does not apply to an image that has no row, or if the
+ * device has image anti-rollback turned off.
+ */
+static TEE_Result sep_bank_get_state(const struct pas_mbn *hs, uint32_t pas_id,
+				     struct pas_arb_state *state)
 {
 	TEE_Result res = TEE_ERROR_GENERIC;
-	uint32_t image_ver = 0;
-	uint32_t dev_ver = 0;
-	bool valid = true;
+
+	res = pas_policy_expected_swid(pas_id, &state->sw_id);
+	if (res)
+		return res;
+
+	res = pas_meta_get_anti_rollback(hs, &state->image_ver);
+	if (res) {
+		EMSG("PAS ARB: bad or missing OEM metadata");
+		return res;
+	}
+
+	return pas_fuse_get_image_arb_version(state->sw_id, &state->dev_ver,
+					      &state->valid);
+}
+
+static TEE_Result sep_bank_advance(const struct pas_arb_state *state)
+{
+	return pas_fuse_blow_image_arb_version(state->sw_id,
+					       state->image_ver);
+}
+
+static const struct pas_arb_store hlos_store = {
+	.get_state = hlos_get_state,
+	.advance = hlos_advance,
+};
+
+static const struct pas_arb_store tme_store = {
+	.get_state = tme_get_state,
+	.advance = tme_advance,
+};
+
+static const struct pas_arb_store sep_bank_store = {
+	.get_state = sep_bank_get_state,
+	.advance = sep_bank_advance,
+};
+
+/*
+ * The store of the image: the fuse bank of its own if the policy gives it one
+ * and the platform supports that, otherwise TME if the platform keeps the
+ * versions there, otherwise the shared PIL counter.
+ */
+static TEE_Result get_rollback_store(uint32_t pas_id,
+				     const struct pas_arb_store **store)
+{
+	enum pas_arb_fuse_bank bank = PIL_HLOS_FUSE_BANK;
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	if (IS_ENABLED(CFG_QCOM_PAS_ARB_SEP_BANK)) {
+		res = pas_policy_expected_arb_bank(pas_id, &bank);
+		if (res)
+			return res;
+		if (bank == PIL_SEPARATE_FUSE_BANK) {
+			*store = &sep_bank_store;
+			return TEE_SUCCESS;
+		}
+	}
+
+	if (IS_ENABLED(CFG_QCOM_PAS_ARB_TME))
+		*store = &tme_store;
+	else
+		*store = &hlos_store;
+
+	return TEE_SUCCESS;
+}
+
+static TEE_Result check_anti_rollback(const struct pas_mbn *hs,
+				      uint32_t pas_id)
+{
+	const struct pas_arb_store *store = NULL;
+	struct pas_arb_state state = { };
+	TEE_Result res = TEE_ERROR_GENERIC;
 
 	if (!IS_ENABLED(CFG_QCOM_PAS_ARB))
 		return TEE_SUCCESS;
 
-	if (IS_ENABLED(CFG_QCOM_PAS_ARB_TME)) {
-		res = get_tme_rollback_state(hs, &image_ver, &dev_ver, &valid);
-	} else {
-		res = get_arb_rollback_state(hs, pas_id, &meta, &dev_ver);
-		image_ver = meta.anti_rollback;
-	}
+	res = get_rollback_store(pas_id, &store);
 	if (res)
 		return res;
 
-	if (!valid)
+	res = store->get_state(hs, pas_id, &state);
+	if (res)
+		return res;
+
+	if (!state.valid)
 		return TEE_SUCCESS;
 
-	if (image_ver < dev_ver) {
+	if (state.image_ver < state.dev_ver) {
 		EMSG("PAS ARB: image version %#"PRIx32" < device %#"PRIx32,
-		     image_ver, dev_ver);
+		     state.image_ver, state.dev_ver);
 		return TEE_ERROR_SECURITY;
 	}
 
 	return TEE_SUCCESS;
 }
 
-static TEE_Result commit_tme_rollback(const struct pas_hash_segment_info *hs)
-{
-	TEE_Result res = TEE_ERROR_GENERIC;
-	uint32_t image_ver = 0;
-	uint32_t dev_ver = 0;
-	bool valid = false;
-
-	res = get_tme_rollback_state(hs, &image_ver, &dev_ver, &valid);
-	if (res)
-		return res;
-
-	if (!valid)
-		return TEE_SUCCESS;
-
-	/* The floor may have moved since INIT_IMAGE checked this image */
-	if (image_ver < dev_ver) {
-		EMSG("PAS ARB: image version %#"PRIx32" < device %#"PRIx32,
-		     image_ver, dev_ver);
-		return TEE_ERROR_SECURITY;
-	}
-
-	/* Equal to the floor: nothing to advance */
-	if (image_ver == dev_ver)
-		return TEE_SUCCESS;
-
-	return pas_fuse_update_rollback_version();
-}
-
-TEE_Result pas_sig_auth_commit_rollback(const struct pas_hash_segment_info *hs,
+TEE_Result pas_sig_auth_commit_rollback(const struct pas_mbn *hs,
 					uint32_t pas_id,
 					enum pas_secboot_state secboot_state)
 {
+	const struct pas_arb_store *store = NULL;
+	struct pas_arb_state state = { };
 	TEE_Result res = TEE_ERROR_GENERIC;
-	uint32_t image_ver = 0;
-	uint32_t dev_ver = 0;
 
 	if (!IS_ENABLED(CFG_QCOM_PAS_ARB))
 		return TEE_SUCCESS;
@@ -442,32 +525,34 @@ TEE_Result pas_sig_auth_commit_rollback(const struct pas_hash_segment_info *hs,
 	if (secboot_state == PAS_SECBOOT_OFF)
 		return TEE_SUCCESS;
 
-	if (IS_ENABLED(CFG_QCOM_PAS_ARB_TME))
-		return commit_tme_rollback(hs);
-
-	res = get_arb_rollback_state(hs, pas_id, &meta, &dev_ver);
+	res = get_rollback_store(pas_id, &store);
 	if (res)
 		return res;
 
+	res = store->get_state(hs, pas_id, &state);
+	if (res)
+		return res;
+
+	if (!state.valid)
+		return TEE_SUCCESS;
+
 	/* The floor may have moved since INIT_IMAGE checked this image */
-	if (image_ver < dev_ver) {
+	if (state.image_ver < state.dev_ver) {
 		EMSG("PAS ARB: image version %#"PRIx32" < device %#"PRIx32,
-		     image_ver, dev_ver);
+		     state.image_ver, state.dev_ver);
 		return TEE_ERROR_SECURITY;
 	}
 
 	/* Equal to the floor: nothing to advance */
-	if (image_ver == dev_ver)
+	if (state.image_ver == state.dev_ver)
 		return TEE_SUCCESS;
 
-	res = pas_fuse_blow_pil_rollback_version(image_ver);
-	if (res) {
-		EMSG("PAS ARB: fuse advance to %#"PRIx32" failed: %#"PRIx32,
-		     image_ver, res);
-		return res;
-	}
+	res = store->advance(&state);
+	if (res)
+		EMSG("PAS ARB: advance to %#"PRIx32" failed: %#"PRIx32,
+		     state.image_ver, res);
 
-	return TEE_SUCCESS;
+	return res;
 }
 
 TEE_Result pas_sig_auth_segment_hash_len(const struct pas_md_slot *slot,

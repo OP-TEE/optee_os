@@ -82,6 +82,17 @@ $(error CFG_QCOM_PAS_ARB_TME=y requires CFG_QCOM_FUSE_PTA=y)
 endif
 endif
 
+# Image anti-rollback kept in fuse rows is read and programmed
+# through TME, and reached through the fuse PTA.
+ifeq ($(CFG_QCOM_PAS_ARB_SEP_BANK),y)
+ifneq ($(CFG_QCOM_TME_INTF),y)
+$(error CFG_QCOM_PAS_ARB_SEP_BANK=y requires CFG_QCOM_TME_INTF=y)
+endif
+ifneq ($(CFG_QCOM_FUSE_PTA),y)
+$(error CFG_QCOM_PAS_ARB_SEP_BANK=y requires CFG_QCOM_FUSE_PTA=y)
+endif
+endif
+
 # A target that embeds its DT names the DTS of its base board
 ifneq ($(strip $(CFG_EMBED_DTB_SOURCE_FILE)),)
 # The embedded DTB is OP-TEE's own, leave the non-secure DTB alone

@@ -46,7 +46,9 @@ CFG_QCOM_TME_INTF ?= n
 ifeq ($(CFG_QCOM_TME_INTF),y)
 $(call force,CFG_QCBOR,y)
 $(call force,CFG_QCOM_EL3_LSP_COMM,y)
-# The image anti-rollback versions are kept by TME
+# Image anti-rollback is kept in a fuse row for the images that have a fuse
+# bank, and tracked by TME for the others
+CFG_QCOM_PAS_ARB_SEP_BANK ?= y
 CFG_QCOM_PAS_ARB_TME ?= y
 else
 # There is no QFPROM driver here, so without TME there is nowhere to keep

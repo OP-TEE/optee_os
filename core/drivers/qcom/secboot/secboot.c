@@ -21,6 +21,8 @@
 #include <utee_defines.h>
 #include <util.h>
 
+#include "secboot_priv.h"
+
 register_phys_mem_pgdir(MEM_AREA_IO_SEC, TCSR_SOC_HW_VERSION_ADDR,
 			CORE_MMU_PGDIR_SIZE);
 register_phys_mem_pgdir(MEM_AREA_IO_SEC, SECURITY_CONTROL_BASE,
@@ -72,6 +74,22 @@ TEE_Result qcom_secboot_is_use_serial_num_enabled(bool *enabled)
 
 	return TEE_SUCCESS;
 }
+
+#ifdef CFG_QCOM_PAS_ARB_SEP_BANK
+TEE_Result secboot_image_arb_enabled(bool *enabled)
+{
+	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t val = 0;
+
+	res = read_sense_reg(OEM_CONFIG5_OFFSET, &val);
+	if (res)
+		return res;
+
+	*enabled = (val & PIL_ANTI_ROLL_EN_BMSK) == PIL_ANTI_ROLL_EN_BMSK;
+
+	return TEE_SUCCESS;
+}
+#endif
 
 #ifdef SECBOOT_ROOT_OF_TRUST_SENSE_OFFSET
 /*

@@ -278,6 +278,52 @@ static TEE_Result update_rollback_version(uint32_t param_types)
 	return tme_update_rollback_version();
 }
 
+static TEE_Result get_image_arb_version(uint32_t param_types,
+					TEE_Param params[TEE_NUM_PARAMS])
+{
+	const uint32_t exp_pt = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INOUT,
+						TEE_PARAM_TYPE_VALUE_OUTPUT,
+						TEE_PARAM_TYPE_NONE,
+						TEE_PARAM_TYPE_NONE);
+	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t version = 0;
+	bool valid = false;
+
+	if (!IS_ENABLED(CFG_QCOM_PAS_ARB_SEP_BANK))
+		return TEE_ERROR_NOT_SUPPORTED;
+
+	if (param_types != exp_pt)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	res = qcom_secboot_get_image_arb_version(params[0].value.a, &version,
+						 &valid);
+	if (res)
+		return res;
+
+	params[0].value.b = version;
+	params[1].value.a = valid;
+
+	return TEE_SUCCESS;
+}
+
+static TEE_Result blow_image_arb_version(uint32_t param_types,
+					 TEE_Param params[TEE_NUM_PARAMS])
+{
+	const uint32_t exp_pt = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INPUT,
+						TEE_PARAM_TYPE_NONE,
+						TEE_PARAM_TYPE_NONE,
+						TEE_PARAM_TYPE_NONE);
+
+	if (!IS_ENABLED(CFG_QCOM_PAS_ARB_SEP_BANK))
+		return TEE_ERROR_NOT_SUPPORTED;
+
+	if (param_types != exp_pt)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	return qcom_secboot_blow_image_arb_version(params[0].value.a,
+						   params[0].value.b);
+}
+
 static TEE_Result invoke_command(void *sess_ctx __unused,
 				 uint32_t cmd_id,
 				 uint32_t param_types,
@@ -308,6 +354,10 @@ static TEE_Result invoke_command(void *sess_ctx __unused,
 		return get_arb_version(param_types, params);
 	case PTA_QCOM_FUSE_UPDATE_ROLLBACK_VERSION:
 		return update_rollback_version(param_types);
+	case PTA_QCOM_FUSE_GET_IMAGE_ARB_VERSION:
+		return get_image_arb_version(param_types, params);
+	case PTA_QCOM_FUSE_BLOW_IMAGE_ARB_VERSION:
+		return blow_image_arb_version(param_types, params);
 	default:
 		return TEE_ERROR_NOT_IMPLEMENTED;
 	}
