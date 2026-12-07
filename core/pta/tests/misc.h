@@ -31,6 +31,8 @@ static inline TEE_Result core_lockdep_tests(
 }
 #endif
 
+TEE_Result core_ffa_test(uint32_t cmd);
+
 TEE_Result core_aslr_tests(uint32_t param_types,
 			   TEE_Param params[TEE_NUM_PARAMS]);
 
