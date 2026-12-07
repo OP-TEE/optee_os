@@ -103,6 +103,19 @@ static inline void rpmb_fs_request_reset(void)
 }
 #endif
 
+#ifdef CFG_REE_FS_RPMB_OPTIONAL
+/*
+ * Unless an RPMB device is in use, asks the normal world for its RPMB
+ * devices. Returns true if it answers that it has none.
+ */
+bool tee_rpmb_dev_absent(void);
+#else
+static inline bool tee_rpmb_dev_absent(void)
+{
+	return false;
+}
+#endif
+
 /*
  * Returns the appropriate tee_file_operations for the specified storage ID.
  * The value TEE_STORAGE_PRIVATE will select the REE FS if available, otherwise

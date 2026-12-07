@@ -174,6 +174,13 @@ CFG_RPMB_FS ?= n
 CFG_REE_FS_INTEGRITY_RPMB ?= $(CFG_RPMB_FS)
 $(eval $(call cfg-depends-all,CFG_REE_FS_INTEGRITY_RPMB,CFG_RPMB_FS))
 
+# Let REE FS run without RPMB, that is without rollback protection, when
+# the normal world has no RPMB device. What it writes then is not accepted
+# once there is an RPMB device. For development only, requires
+# CFG_INSECURE=y.
+CFG_REE_FS_RPMB_OPTIONAL ?= n
+$(eval $(call cfg-depends-all,CFG_REE_FS_RPMB_OPTIONAL,CFG_REE_FS_INTEGRITY_RPMB))
+
 # Device identifier used when CFG_RPMB_FS = y.
 # The exact meaning of this value is platform-dependent. On Linux, the
 # tee-supplicant process will open /dev/mmcblk<id>rpmb
@@ -1086,6 +1093,9 @@ endif
 ifneq ($(CFG_INSECURE),y)
 ifneq ($(CFG_CORE_ASLR_SEED),)
 $(error CFG_CORE_ASLR_SEED requires CFG_INSECURE=y)
+endif
+ifeq ($(CFG_REE_FS_RPMB_OPTIONAL),y)
+$(error CFG_REE_FS_RPMB_OPTIONAL requires CFG_INSECURE=y)
 endif
 endif
 

@@ -552,6 +552,24 @@ static size_t ree_fs_dirh_refcount;
 #ifdef CFG_REE_FS_INTEGRITY_RPMB
 static struct tee_file_handle *ree_fs_rpmb_fh;
 
+/* CFG_REE_FS_RPMB_OPTIONAL: no RPMB device, so dirf.db has no anchor */
+static TEE_Result open_dirh_without_rpmb(struct tee_fs_dirfile_dirh **dirh)
+{
+	static bool once;
+	TEE_Result res = TEE_SUCCESS;
+
+	if (!once) {
+		IMSG("WARNING (insecure configuration): REE FS without RPMB");
+		once = true;
+	}
+
+	res = tee_fs_dirfile_open(false, NULL, 0, &ree_dirf_ops, dirh);
+	if (res == TEE_ERROR_ITEM_NOT_FOUND)
+		res = tee_fs_dirfile_open(true, NULL, 0, &ree_dirf_ops, dirh);
+
+	return res;
+}
+
 static TEE_Result open_dirh(struct tee_fs_dirfile_dirh **dirh)
 {
 	TEE_Result res;
@@ -569,6 +587,8 @@ static TEE_Result open_dirh(struct tee_fs_dirfile_dirh **dirh)
 		if (l == sizeof(hash))
 			hashp = hash;
 	} else if (res == TEE_ERROR_ITEM_NOT_FOUND) {
+		if (tee_rpmb_dev_absent())
+			return open_dirh_without_rpmb(dirh);
 		res = tee_rpmb_fs_raw_open(fname, true, &ree_fs_rpmb_fh);
 	}
 	if (res)
@@ -635,6 +655,9 @@ static TEE_Result commit_dirh_writes(struct tee_fs_dirfile_dirh *dirh)
 	res = tee_fs_dirfile_commit_writes(dirh, hash, NULL);
 	if (res)
 		return res;
+	/* Opened by open_dirh_without_rpmb(): no anchor to update */
+	if (IS_ENABLED(CFG_REE_FS_RPMB_OPTIONAL) && !ree_fs_rpmb_fh)
+		return TEE_SUCCESS;
 	return rpmb_fs_ops.write(ree_fs_rpmb_fh, 0, hash, NULL, sizeof(hash));
 }
 

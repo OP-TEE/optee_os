@@ -3439,3 +3439,26 @@ out:
 	return res;
 }
 #endif /*CFG_WITH_STATS*/
+
+#ifdef CFG_REE_FS_RPMB_OPTIONAL
+bool tee_rpmb_dev_absent(void)
+{
+	struct rpmb_dev_info dev_info = { };
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	mutex_lock(&rpmb_mutex);
+	if (rpmb_ctx && !rpmb_ctx->key_verified) {
+		/* The route tee_rpmb_init() took */
+		if (rpmb_ctx->legacy_operation) {
+			res = tee_rpmb_get_dev_info(&dev_info);
+		} else {
+			res = rpmb_probe_reset();
+			if (!res)
+				res = rpmb_probe_next(&dev_info);
+		}
+	}
+	mutex_unlock(&rpmb_mutex);
+
+	return res == TEE_ERROR_ITEM_NOT_FOUND;
+}
+#endif /*CFG_REE_FS_RPMB_OPTIONAL*/
