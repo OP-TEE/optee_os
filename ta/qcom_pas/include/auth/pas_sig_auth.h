@@ -39,7 +39,10 @@ TEE_Result pas_sig_auth_verify_image(const struct pas_mbn *hs,
  * changes when @secboot_state is PAS_SECBOOT_OFF. Nothing is checked or
  * advanced either unless CFG_QCOM_PAS_ARB is enabled. With
  * CFG_QCOM_PAS_ARB_TME the floor is the per-SW_ID version TME tracks, and
- * advancing it asks TME to commit the recorded versions.
+ * advancing it asks TME to commit the recorded versions. With
+ * CFG_QCOM_PAS_ARB_SEP_BANK an image the policy gives a separate fuse bank
+ * has the floor of that bank, which images may share, and
+ * advancing it programs the bank.
  */
 TEE_Result pas_sig_auth_commit_rollback(const struct pas_mbn *hs,
 					uint32_t pas_id,
