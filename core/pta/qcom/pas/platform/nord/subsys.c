@@ -11,7 +11,22 @@
 #include "nspss.h"
 #include "hpass.h"
 #include "soccp.h"
+#include "pas_camera.h"
 #include "pas_subsys.h"
+
+/* System cache ID the camera firmware is allocated on both ICPs. */
+#define ICP_SYS_CACHE_SCID		0x14
+
+/* Covers the firmware image and the IPC register space that follows it. */
+#define ICP_SID1_CONSOLIDATED_END	0x01000000
+
+/* Both instances are identical, so they share one configuration. */
+static struct pas_camera_cfg camera_cfg = {
+	.qos_priority = 0x0808,
+	.sid1_end = ICP_SID1_CONSOLIDATED_END,
+	.has_sys_cache = true,
+	.sys_cache_scid = ICP_SYS_CACHE_SCID,
+};
 
 static struct qcom_pas_subsys subsystems[] = {
 	{
@@ -181,6 +196,28 @@ static struct qcom_pas_subsys subsystems[] = {
 		},
 		.ops = &soccp_ops,
 		.reset_seq = QCOM_PAS_RESET_CLK_FULL,
+	},
+	{
+		.data = {
+			.pas_id = PAS_ID_CAMERA,
+			.base.pa = ICP_0_BASE,
+			.size = ICP_0_SIZE,
+			.map_type = MEM_AREA_IO_NSEC,
+			.subsystem_data = &camera_cfg,
+		},
+		.ops = &pas_camera_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
+	},
+	{
+		.data = {
+			.pas_id = PAS_ID_CAMERA1,
+			.base.pa = ICP_1_BASE,
+			.size = ICP_1_SIZE,
+			.map_type = MEM_AREA_IO_NSEC,
+			.subsystem_data = &camera_cfg,
+		},
+		.ops = &pas_camera_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
 	},
 };
 

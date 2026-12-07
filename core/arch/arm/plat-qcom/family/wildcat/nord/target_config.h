@@ -57,6 +57,13 @@
 #define HPASS_2_BASE			UL(0x06100000)
 #define HPASS_2_SIZE			UL(0x00100000)
 
+/* ICP_SYS register windows of the two camera ICP instances. */
+#define ICP_0_BASE			UL(0x09a03000)
+#define ICP_0_SIZE			UL(0x00001000)
+
+#define ICP_1_BASE			UL(0x09a13000)
+#define ICP_1_SIZE			UL(0x00001000)
+
 #define RPMH_PDC_GLOBAL_BASE		UL(0x0b5e6000)
 #define RPMH_PDC_GLOBAL_SIZE		UL(0x0000a000)
 
