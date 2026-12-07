@@ -630,11 +630,19 @@ static void protmem_free_helper(struct mobj_protmem *mobj_protmem)
 {
 	uint32_t exceptions = 0;
 
-	exceptions = cpu_spin_lock_xsave(&reg_shm_map_lock);
+	/*
+	 * Cleared without reg_shm_slist_lock held, while still on
+	 * protmem_list so that no shared memory is registered over it.
+	 */
+	protmem_clear_range(mobj_protmem->pa, mobj_protmem->mobj.size);
+
+	exceptions = cpu_spin_lock_xsave(&reg_shm_slist_lock);
+	cpu_spin_lock(&reg_shm_map_lock);
 	SLIST_REMOVE(&protmem_list, mobj_protmem, mobj_protmem, next);
-	cpu_spin_unlock_xrestore(&reg_shm_map_lock, exceptions);
+	cpu_spin_unlock(&reg_shm_map_lock);
 
 	restore_mem(mobj_protmem);
+	cpu_spin_unlock_xrestore(&reg_shm_slist_lock, exceptions);
 	free(mobj_protmem);
 }
 
@@ -644,9 +652,7 @@ static void mobj_protmem_free(struct mobj *mobj)
 	uint32_t exceptions = 0;
 
 	if (!r->releasing) {
-		exceptions = cpu_spin_lock_xsave(&reg_shm_slist_lock);
 		protmem_free_helper(r);
-		cpu_spin_unlock_xrestore(&reg_shm_slist_lock, exceptions);
 	} else {
 		exceptions = cpu_spin_lock_xsave(&reg_shm_slist_lock);
 		r->release_frees = true;
@@ -740,6 +746,7 @@ TEE_Result mobj_protmem_release_by_cookie(uint64_t cookie)
 {
 	uint32_t exceptions = 0;
 	struct mobj_protmem *rm = NULL;
+	bool frees = false;
 
 	/*
 	 * Try to find m and see can be released by this function, if so
@@ -776,14 +783,13 @@ TEE_Result mobj_protmem_release_by_cookie(uint64_t cookie)
 
 	while (true) {
 		exceptions = cpu_spin_lock_xsave(&reg_shm_slist_lock);
-		if (rm->release_frees) {
-			protmem_free_helper(rm);
-			rm = NULL;
-		}
+		frees = rm->release_frees;
 		cpu_spin_unlock_xrestore(&reg_shm_slist_lock, exceptions);
 
-		if (!rm)
+		if (frees) {
+			protmem_free_helper(rm);
 			break;
+		}
 		condvar_wait(&shm_cv, &shm_mu);
 	}
 

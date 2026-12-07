@@ -122,6 +122,9 @@ static bitstr_t *get_shm_bits(void)
 static struct mobj_ffa_head shm_head = SLIST_HEAD_INITIALIZER(shm_head);
 static struct mobj_ffa_head shm_inactive_head =
 	SLIST_HEAD_INITIALIZER(shm_inactive_head);
+/* Protected memory being cleared by mobj_ffa_sel1_spmc_reclaim() */
+static struct mobj_ffa_head shm_reclaim_head =
+	SLIST_HEAD_INITIALIZER(shm_reclaim_head);
 
 static unsigned int shm_lock = SPINLOCK_UNLOCK;
 
@@ -494,7 +497,8 @@ TEE_Result mobj_ffa_push_to_inactive(struct mobj_ffa *mf)
 	assert(!find_in_list(&shm_head, cmp_cookie, mf->cookie));
 
 	if (find_in_list(&shm_inactive_head, cmp_pa_overlap, (vaddr_t)mf) ||
-	    find_in_list(&shm_head, cmp_pa_overlap, (vaddr_t)mf)) {
+	    find_in_list(&shm_head, cmp_pa_overlap, (vaddr_t)mf) ||
+	    find_in_list(&shm_reclaim_head, cmp_pa_overlap, (vaddr_t)mf)) {
 		res = TEE_ERROR_BAD_PARAMETERS;
 		goto out;
 	}
@@ -560,10 +564,24 @@ TEE_Result mobj_ffa_sel1_spmc_reclaim(uint64_t cookie)
 
 	if (!pop_from_list(&shm_inactive_head, cmp_ptr, (vaddr_t)mf))
 		panic();
-	if (is_mobj_ffa_prm(&mf->mobj))
-		res = restore_mem(to_mobj_ffa_prm(&mf->mobj));
-	else
+	if (is_mobj_ffa_prm(&mf->mobj)) {
+		struct mobj_ffa_prm *m = to_mobj_ffa_prm(&mf->mobj);
+
+		/*
+		 * Cleared without shm_lock held. The cookie is no longer
+		 * found, and on shm_reclaim_head the range is still
+		 * refused to an overlapping lend.
+		 */
+		SLIST_INSERT_HEAD(&shm_reclaim_head, mf, link);
+		cpu_spin_unlock_xrestore(&shm_lock, exceptions);
+		protmem_clear_range(m->pa, m->mf.mobj.size);
+		exceptions = cpu_spin_lock_xsave(&shm_lock);
+		if (!pop_from_list(&shm_reclaim_head, cmp_ptr, (vaddr_t)mf))
+			panic();
+		res = restore_mem(m);
+	} else {
 		res = TEE_SUCCESS;
+	}
 out:
 	cpu_spin_unlock_xrestore(&shm_lock, exceptions);
 	if (!res) {
@@ -688,6 +706,18 @@ TEE_Result mobj_ffa_unregister_by_cookie(uint64_t cookie)
 		goto out;
 	}
 	mf = pop_from_list(&shm_inactive_head, cmp_cookie, cookie);
+	if (is_mobj_ffa_prm(&mf->mobj)) {
+		struct mobj_ffa_prm *m = to_mobj_ffa_prm(&mf->mobj);
+
+		/*
+		 * Cleared without shm_lock held. The SPMC keeps the
+		 * range until it is relinquished below, so the normal
+		 * world cannot lend it again meanwhile.
+		 */
+		cpu_spin_unlock_xrestore(&shm_lock, exceptions);
+		protmem_clear_range(m->pa, m->mf.mobj.size);
+		exceptions = cpu_spin_lock_xsave(&shm_lock);
+	}
 	mobj_ffa_spmc_delete(mf);
 	thread_spmc_relinquish(cookie);
 #endif
