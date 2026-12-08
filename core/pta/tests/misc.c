@@ -13,6 +13,7 @@
 #include <malloc.h>
 #include <mm/core_memprot.h>
 #include <stdbool.h>
+#include <string_ext.h>
 #include <trace.h>
 #include <util.h>
 
@@ -660,6 +661,61 @@ static int self_test_va2pa(void)
 	return ret;
 }
 
+static bool buf_is(const uint8_t *buf, size_t len, uint8_t val)
+{
+	size_t n = 0;
+
+	for (n = 0; n < len; n++)
+		if (buf[n] != val)
+			return false;
+
+	return true;
+}
+
+/*
+ * Clear ranges with and without an unaligned head and tail around a
+ * 2 KiB aligned point (the largest DC ZVA block) and check that only the
+ * range reads zero.
+ */
+static int self_test_memzero_dc(void)
+{
+	static const struct {
+		int offs;
+		size_t len;
+	} t[] = {
+		{ 0, 0 }, { -1, 2 }, { 3, 7 }, { 0, 4096 }, { 5, 2048 + 17 },
+		{ -2047, 4095 },
+	};
+	size_t sz = 4 * 2048;
+	uint8_t *buf = NULL;
+	uint8_t *p = NULL;
+	size_t n = 0;
+	int ret = 0;
+
+	buf = malloc(sz);
+	if (!buf)
+		return -1;
+	p = (uint8_t *)ROUNDUP((vaddr_t)buf + 2048, 2048);
+
+	for (n = 0; n < ARRAY_SIZE(t); n++) {
+		uint8_t *s = p + t[n].offs;
+
+		memset(buf, 0xa5, sz);
+		memzero_dc(s, t[n].len);
+		if (!buf_is(buf, (size_t)(s - buf), 0xa5) ||
+		    !buf_is(s, t[n].len, 0) ||
+		    !buf_is(s + t[n].len, (size_t)(buf + sz - s) - t[n].len,
+			    0xa5)) {
+			LOG("memzero_dc(p%+d, %zu) failed", t[n].offs,
+			    t[n].len);
+			ret = -1;
+		}
+	}
+
+	free(buf);
+	return ret;
+}
+
 #ifdef CFG_CORE_SANITIZE_KADDRESS
 
 static int self_test_asan(void)
@@ -709,7 +765,7 @@ TEE_Result core_self_tests(uint32_t nParamTypes __unused,
 	    self_test_sub_overflow() || self_test_mul_unsigned_overflow() ||
 	    self_test_division() || self_test_malloc() ||
 	    self_test_nex_malloc() || self_test_va2pa() ||
-	    self_test_asan()) {
+	    self_test_memzero_dc() || self_test_asan()) {
 		EMSG("some self_test_xxx failed! you should enable local LOG");
 		return TEE_ERROR_GENERIC;
 	}
