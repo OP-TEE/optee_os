@@ -375,6 +375,7 @@ jobs:
               _make CFG_TA_GPROF_SUPPORT=y CFG_FTRACE_SUPPORT=y CFG_SYSCALL_FTRACE=y CFG_ULIBS_MCOUNT=y
               _make CFG_SECURE_DATA_PATH=y
               _make CFG_REE_FS_TA_BUFFERED=y
+              _make CFG_REE_FS_TA=n
               _make CFG_WITH_USER_TA=n
               _make CFG_{ATTESTATION,DEVICE_ENUM,RTC,SCMI,SECSTOR_TA_MGT,VERAISON_ATTESTATION}_PTA=y CFG_WITH_STATS=y CFG_TA_STATS=y
           - name: arm zynqmp
