@@ -3,18 +3,23 @@
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
+/*
+ * Secure-boot state and device identity, read from the memory-mapped
+ * security-control registers. The registers are mapped here, not through the
+ * QFPROM fuse-blow driver, so this driver neither needs nor initializes it.
+ */
+
 #include <config.h>
-#include <drivers/qcom/qfprom/qfprom.h>
+#include <drivers/qcom/secboot/secboot.h>
 #include <inttypes.h>
 #include <io.h>
 #include <mm/core_memprot.h>
 #include <mm/core_mmu.h>
+#include <secboot_target.h>
 #include <string.h>
 #include <trace.h>
 #include <utee_defines.h>
 #include <util.h>
-
-#include "qfprom_target.h"
 
 register_phys_mem_pgdir(MEM_AREA_IO_SEC, TCSR_SOC_HW_VERSION_ADDR,
 			CORE_MMU_PGDIR_SIZE);
@@ -91,7 +96,7 @@ TEE_Result qcom_secboot_get_root_of_trust(uint8_t *hash, size_t len)
 	if (!hash)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	if (len != QFPROM_ROOT_OF_TRUST_BYTE_SIZE)
+	if (len != SECBOOT_ROOT_OF_TRUST_BYTE_SIZE)
 		return TEE_ERROR_BAD_PARAMETERS;
 
 	return read_root_of_trust(hash, len);
