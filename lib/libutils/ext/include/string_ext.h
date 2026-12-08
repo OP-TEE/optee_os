@@ -53,6 +53,18 @@ char *nex_strdup(const char *s);
 void memzero_explicit(void *s, size_t count);
 
 /*
+ * memzero_dc() - Zero normal cacheable memory
+ * @s:		start of the range
+ * @count:	number of bytes
+ *
+ * Same result as memset(s, 0, count). On AArch64 the whole data cache
+ * zero blocks of the range are zeroed with DC ZVA unless DCZID_EL0
+ * prohibits it, which is much faster than stores on large ranges. DC ZVA
+ * faults on device memory, so the range must be normal memory.
+ */
+void memzero_dc(void *s, size_t count);
+
+/*
  * ins_array_elem() - insert an element in an array
  * @base:        start of the array
  * @elem_count:  the number of elements in the array
