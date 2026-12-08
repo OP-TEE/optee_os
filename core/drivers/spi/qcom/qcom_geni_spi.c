@@ -574,9 +574,8 @@ static void qup_spi_configure_locked(struct spi_chip *chip)
 		return;
 	}
 
-	io_write32(qs->base + SE_GENI_CLK_SEL, dfs_idx & CLK_SEL_MSK);
-	io_write32(qs->base + GENI_SER_M_CLK_CFG,
-		   ((clk_div << CLK_DIV_SHFT) & CLK_DIV_MSK) | SER_CLK_EN);
+	qs->dfs_idx = dfs_idx;
+	qs->clk_div = clk_div;
 	io_write32(qs->base + SE_GENI_M_IRQ_EN, QUP_SPI_M_IRQ_EN_MASK);
 
 	mutex_lock(&qs->lock);
@@ -752,6 +751,14 @@ static void qup_spi_start(struct spi_chip *chip)
 		qup_spi_clk_disable(qs);
 		goto err;
 	}
+
+	/*
+	 * On QUPv3 3.0 a GENI_SER_M_CLK_CFG write only completes with the
+	 * SE clock running; gating it first stalls the whole wrapper.
+	 */
+	io_write32(qs->base + SE_GENI_CLK_SEL, qs->dfs_idx & CLK_SEL_MSK);
+	io_write32(qs->base + GENI_SER_M_CLK_CFG,
+		   ((qs->clk_div << CLK_DIV_SHFT) & CLK_DIV_MSK) | SER_CLK_EN);
 
 	FMSG("QUP SPI %u: start, asserting CS %u", qs->id, qs->cs);
 	qs->tx_rem_bytes = 0;
