@@ -935,6 +935,23 @@ static bool __maybe_unused map_is_tee_ram(const struct tee_mmap_region *mm)
 	}
 }
 
+/*
+ * Dynamic VA areas that get all their small page translation tables at
+ * boot. MEM_AREA_SHM_VASPACE is left out as it would take 64 KiB of
+ * tables with LPAE, and MEM_AREA_RES_VASPACE as core_mmu_add_mapping()
+ * uses pgdir entries there.
+ */
+static bool map_has_boot_tables(const struct tee_mmap_region *mm)
+{
+	switch (mm->type) {
+	case MEM_AREA_NEX_DYN_VASPACE:
+	case MEM_AREA_TEE_DYN_VASPACE:
+		return true;
+	default:
+		return false;
+	}
+}
+
 static bool __maybe_unused map_is_secure(const struct tee_mmap_region *mm)
 {
 	return !!(core_mmu_type_to_attr(mm->type) & TEE_MATTR_SECURE);
@@ -1246,7 +1263,8 @@ static void assign_mem_granularity(struct memory_map *mem_map)
 
 	/*
 	 * Assign region sizes, note that MEM_AREA_TEE_RAM always uses
-	 * SMALL_PAGE_SIZE.
+	 * SMALL_PAGE_SIZE. So do the areas in map_has_boot_tables(), which
+	 * makes core_mmu_map_region() allocate their translation tables.
 	 */
 	for  (n = 0; n < mem_map->count; n++) {
 		paddr_t mask = mem_map->map[n].pa | mem_map->map[n].size;
@@ -1254,7 +1272,8 @@ static void assign_mem_granularity(struct memory_map *mem_map)
 		if (mask & SMALL_PAGE_MASK)
 			panic("Impossible memory alignment");
 
-		if (map_is_tee_ram(mem_map->map + n))
+		if (map_is_tee_ram(mem_map->map + n) ||
+		    map_has_boot_tables(mem_map->map + n))
 			mem_map->map[n].region_size = SMALL_PAGE_SIZE;
 		else
 			mem_map->map[n].region_size = CORE_MMU_PGDIR_SIZE;
