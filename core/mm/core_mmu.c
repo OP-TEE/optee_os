@@ -76,6 +76,14 @@ struct memaccess_area {
 
 #define MEMACCESS_AREA(a, s) { .paddr = a, .size = s }
 
+#define DPRINT_MMAP_ENTRY(_map) \
+	DMSG("type %-12s va 0x%08" PRIxVA "..0x%08" PRIxVA \
+	     " pa 0x%08" PRIxPA "..0x%08" PRIxPA " size 0x%08zx (%s)", \
+	     teecore_memtype_name((_map)->type), (_map)->va, \
+	     (_map)->va + (_map)->size - 1, (_map)->pa, \
+	     (paddr_t)((_map)->pa + (_map)->size - 1), (_map)->size, \
+	     (_map)->region_size == SMALL_PAGE_SIZE ? "smallpg" : "pgdir")
+
 static struct memaccess_area secure_only[] __nex_data = {
 #ifdef CFG_CORE_PHYS_RELOCATABLE
 	MEMACCESS_AREA(0, 0),
@@ -960,12 +968,7 @@ static void dump_mmap_table(struct memory_map *mem_map)
 	for (n = 0; n < mem_map->count; n++) {
 		struct tee_mmap_region *map __maybe_unused = mem_map->map + n;
 
-		DMSG("type %-12s va 0x%08" PRIxVA "..0x%08" PRIxVA
-		     " pa 0x%08" PRIxPA "..0x%08" PRIxPA " size 0x%08zx (%s)",
-		     teecore_memtype_name(map->type), map->va,
-		     map->va + map->size - 1, map->pa,
-		     (paddr_t)(map->pa + map->size - 1), map->size,
-		     map->region_size == SMALL_PAGE_SIZE ? "smallpg" : "pgdir");
+		DPRINT_MMAP_ENTRY(map);
 	}
 }
 
@@ -2528,6 +2531,8 @@ void *core_mmu_add_mapping(enum teecore_memtypes type, paddr_t addr, size_t len)
 
 	/* Make sure the new entry is visible before continuing. */
 	core_mmu_table_write_barrier();
+
+	DPRINT_MMAP_ENTRY(map);
 
 	return (void *)(vaddr_t)(map->va + addr - map->pa);
 }
