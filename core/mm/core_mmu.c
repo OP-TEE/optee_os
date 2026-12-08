@@ -521,6 +521,7 @@ void core_mmu_set_discovered_nsec_ddr(struct core_mmu_phys_mem *start,
 		case MEM_AREA_RAM_NSEC:
 		case MEM_AREA_RES_VASPACE:
 		case MEM_AREA_SHM_VASPACE:
+		case MEM_AREA_PROTMEM_VASPACE:
 		case MEM_AREA_TS_VASPACE:
 		case MEM_AREA_PAGER_VASPACE:
 		case MEM_AREA_NEX_DYN_VASPACE:
@@ -910,6 +911,7 @@ uint32_t core_mmu_type_to_attr(enum teecore_memtypes t)
 	case MEM_AREA_RES_VASPACE:
 	case MEM_AREA_SHM_VASPACE:
 		return 0;
+	case MEM_AREA_PROTMEM_VASPACE:
 	case MEM_AREA_PAGER_VASPACE:
 		return TEE_MATTR_SECURE;
 	default:
@@ -944,6 +946,7 @@ static bool __maybe_unused map_is_tee_ram(const struct tee_mmap_region *mm)
 static bool map_has_boot_tables(const struct tee_mmap_region *mm)
 {
 	switch (mm->type) {
+	case MEM_AREA_PROTMEM_VASPACE:
 	case MEM_AREA_NEX_DYN_VASPACE:
 	case MEM_AREA_TEE_DYN_VASPACE:
 		return true;
@@ -1247,6 +1250,9 @@ static void collect_mem_ranges(struct memory_map *mem_map)
 
 	add_va_space(mem_map, MEM_AREA_RES_VASPACE, CFG_RESERVED_VASPACE_SIZE);
 	add_va_space(mem_map, MEM_AREA_SHM_VASPACE, SHM_VASPACE_SIZE);
+	if (IS_ENABLED(CFG_CORE_DYN_PROTMEM))
+		add_va_space(mem_map, MEM_AREA_PROTMEM_VASPACE,
+			     CORE_MMU_PGDIR_SIZE);
 	if (IS_ENABLED(CFG_DYN_CONFIG)) {
 		if (IS_ENABLED(CFG_NS_VIRTUALIZATION))
 			add_va_space(mem_map, MEM_AREA_NEX_DYN_VASPACE,
@@ -1623,6 +1629,7 @@ static void check_mem_map(struct memory_map *mem_map)
 		case MEM_AREA_ROM_SEC:
 		case MEM_AREA_RES_VASPACE:
 		case MEM_AREA_SHM_VASPACE:
+		case MEM_AREA_PROTMEM_VASPACE:
 		case MEM_AREA_PAGER_VASPACE:
 		case MEM_AREA_NEX_DYN_VASPACE:
 		case MEM_AREA_TEE_DYN_VASPACE:
@@ -1847,6 +1854,7 @@ enum teecore_memtypes core_mmu_get_type_by_pa(paddr_t pa)
 	/* VA spaces have no valid PAs in the memory map */
 	if (!map || map->type == MEM_AREA_RES_VASPACE ||
 	    map->type == MEM_AREA_SHM_VASPACE ||
+	    map->type == MEM_AREA_PROTMEM_VASPACE ||
 	    map->type == MEM_AREA_TEE_DYN_VASPACE ||
 	    map->type == MEM_AREA_NEX_DYN_VASPACE)
 		return MEM_AREA_MAXTYPE;
@@ -2750,6 +2758,7 @@ void *phys_to_virt(paddr_t pa, enum teecore_memtypes m, size_t len)
 		va = phys_to_virt_tee_ram(pa, len);
 		break;
 	case MEM_AREA_SHM_VASPACE:
+	case MEM_AREA_PROTMEM_VASPACE:
 	case MEM_AREA_NEX_DYN_VASPACE:
 	case MEM_AREA_TEE_DYN_VASPACE:
 		/* Find VA from PA in dynamic SHM is not yet supported */

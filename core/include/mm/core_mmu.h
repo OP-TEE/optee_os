@@ -82,6 +82,7 @@
  * MEM_AREA_TRANSFER_LIST: Memory area mapped for Transfer List
  * MEM_AREA_RES_VASPACE: Reserved virtual memory space
  * MEM_AREA_SHM_VASPACE: Virtual memory space for dynamic shared memory buffers
+ * MEM_AREA_PROTMEM_VASPACE: Virtual memory space to clear protected memory
  * MEM_AREA_TS_VASPACE: TS va space, only used with phys_to_virt()
  * MEM_AREA_DDR_OVERALL: Overall DDR address range, candidate to dynamic shm.
  * MEM_AREA_SEC_RAM_OVERALL: Whole secure RAM
@@ -113,6 +114,7 @@ enum teecore_memtypes {
 	MEM_AREA_TRANSFER_LIST,
 	MEM_AREA_RES_VASPACE,
 	MEM_AREA_SHM_VASPACE,
+	MEM_AREA_PROTMEM_VASPACE,
 	MEM_AREA_TS_VASPACE,
 	MEM_AREA_PAGER_VASPACE,
 	MEM_AREA_SDP_MEM,
@@ -149,6 +151,7 @@ static inline const char *teecore_memtype_name(enum teecore_memtypes type)
 		[MEM_AREA_TRANSFER_LIST] = "TRANSFER_LIST",
 		[MEM_AREA_RES_VASPACE] = "RES_VASPACE",
 		[MEM_AREA_SHM_VASPACE] = "SHM_VASPACE",
+		[MEM_AREA_PROTMEM_VASPACE] = "PROTMEM_VASPACE",
 		[MEM_AREA_TS_VASPACE] = "TS_VASPACE",
 		[MEM_AREA_PAGER_VASPACE] = "PAGER_VASPACE",
 		[MEM_AREA_SDP_MEM] = "SDP_MEM",
@@ -519,6 +522,7 @@ static inline bool core_mmu_is_dynamic_vaspace(struct tee_mmap_region *mm)
 	switch (mm->type) {
 	case MEM_AREA_RES_VASPACE:
 	case MEM_AREA_SHM_VASPACE:
+	case MEM_AREA_PROTMEM_VASPACE:
 	case MEM_AREA_NEX_DYN_VASPACE:
 	case MEM_AREA_TEE_DYN_VASPACE:
 		return true;
