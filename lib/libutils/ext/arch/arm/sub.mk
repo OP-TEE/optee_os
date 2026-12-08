@@ -9,3 +9,4 @@ srcs-$(CFG_ARM32_$(sm)) += mcount_a32.S
 srcs-$(CFG_ARM64_$(sm)) += mcount_a64.S
 endif
 srcs-$(CFG_MEMTAG) += memtag.c
+srcs-$(CFG_ARM64_$(sm)) += memzero_dc.c
