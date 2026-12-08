@@ -32,8 +32,6 @@ enum qcom_clk_group {
 	QCOM_CLKS_LPASS,
 	QCOM_CLKS_GPDSP0,
 	QCOM_CLKS_GPDSP1,
-	QCOM_CLKS_LMCU0,
-	QCOM_CLKS_LMCU1,
 	QCOM_CLKS_MAX,
 };
 
@@ -61,23 +59,6 @@ struct qcom_lucidevo_pll_config {
 	bool frac_mode_mn;		/* false = alpha (default for Q6) */
 };
 
-struct qcom_lucidfastn6rf_pll_config {
-	uint32_t l_val;
-	uint32_t cal_l_val;
-	uint32_t alpha_val;
-	uint32_t pre_div;
-	uint32_t post_div_odd;
-	uint32_t post_div_even;
-	uint32_t config_ctl;
-	uint32_t config_ctl_u;
-	uint32_t config_ctl_u1;
-	uint32_t test_ctl;
-	uint32_t test_ctl_u;
-	uint32_t user_ctl;
-	uint32_t user_ctl_u;
-	bool frac_mode_mn;
-};
-
 TEE_Result qcom_clock_enable(enum qcom_clk_group group);
 TEE_Result qcom_clock_enable_cbc(vaddr_t cbcr);
 TEE_Result qcom_clock_set_rate(vaddr_t cfg_rcgr, vaddr_t cmd_rcgr,
@@ -88,9 +69,6 @@ TEE_Result qcom_clock_set_rate(vaddr_t cfg_rcgr, vaddr_t cmd_rcgr,
  */
 TEE_Result qcom_lucidevo_pll_enable(vaddr_t pll_base,
 				    const struct qcom_lucidevo_pll_config *cfg);
-
-TEE_Result qcom_lucidfastn6rf_pll_enable(
-	vaddr_t pll_base, const struct qcom_lucidfastn6rf_pll_config *cfg);
 
 #if defined(CFG_QCOM_CLK_CFG)
 /*

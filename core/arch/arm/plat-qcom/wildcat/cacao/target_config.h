@@ -23,6 +23,8 @@
 #define RPMH_BASE_ADDR                  UL(0x17A00000)
 #define RPMH_RSC_SIZE                   UL(0x40000)
 
+#define GCC_BASE			UL(0x00100000)
+#define GCC_SIZE			UL(0x001f0000)
 
 #define DRAM0_BASE			UL(0x80000000)
 #define DRAM0_SIZE			UL(0x10000000)
@@ -32,20 +34,8 @@
 
 #define GENI_UART_REG_BASE		UL(0xa94000)
 
-#define GCC_BASE                 UL(0x100000)
-#define GCC_SIZE                 UL(0x1f0000)
-
 #define AOP_MSG_RAM_BASE         UL(0x0C300000)
 #define AOP_MSG_RAM_SIZE         UL(0x00100000)
-
-#define AOSS_BASE				UL(0x0b000000)
-#define AOSS_SIZE				UL(0x04000000)
-
-#define TCSR_BASE				UL(0x01f00000)
-#define TCSR_SIZE				UL(0x00100000)
-
-#define LPASS_BASE				UL(0x33000000)
-#define LPASS_SIZE				UL(0x03c00000)
 
 #define TLMM_BASE					UL(0x0f000000)
 #define TLMM_BASE_SIZE				UL(0x01000000)

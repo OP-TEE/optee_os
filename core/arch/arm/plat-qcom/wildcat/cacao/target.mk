@@ -23,7 +23,6 @@ ifeq ($(CFG_QCOM_CLK_CFG),y)
 $(call force,CFG_QCOM_CMD_DB,y)
 $(call force,CFG_QCOM_RPMH_CLIENT,y)
 endif
-CFG_QCOM_PAS_PTA ?= y
 
 # ICB (base/RPMh variant) depends on both RPMH_CLIENT and CMD_DB.
 ifeq ($(CFG_QCOM_RPMH_CLIENT),y)
