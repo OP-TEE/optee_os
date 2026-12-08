@@ -1,0 +1,95 @@
+name: DT schema check
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/dt-schema-check.yml'
+      - 'core/arch/arm/dts/**'
+      - 'core/devicetree/**'
+      - 'core/include/dt-bindings/**'
+      - 'mk/dt-schema.mk'
+  push:
+    paths:
+      - '.github/workflows/dt-schema-check.yml'
+      - 'core/arch/arm/dts/**'
+      - 'core/devicetree/**'
+      - 'core/include/dt-bindings/**'
+      - 'mk/dt-schema.mk'
+permissions:
+  contents: read
+concurrency:
+  group: dt-schema-check-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+jobs:
+  dt_schema_check:
+    name: DT schema check
+    runs-on: ubuntu-26.04
+    container: ghcr.io/${{ vars.CI_IMAGE_OWNER || 'op-tee' }}/optee_os/ci-build-image:latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Checkout the Linux bindings and scripts/dtc
+        uses: actions/checkout@v7
+        with:
+          repository: torvalds/linux
+          path: linux
+          sparse-checkout: |
+            Documentation/devicetree/bindings
+            scripts/dtc
+      - name: Install dt-schema
+        run: |
+          # pylibfdt, which dt-schema needs, has no wheel: pip builds it
+          sudo -E bash -c "apt update -qq -y && apt install -qq -y python3-dev"
+          python3 -m venv /tmp/dt-schema
+          /tmp/dt-schema/bin/pip install -q dtschema yamllint
+          echo /tmp/dt-schema/bin >> "$GITHUB_PATH"
+      - name: Run the DT schema checks
+        env:
+          # The device trees in core/arch/arm/dts that do not pass dtbs_check
+          # yet, which the job skips: it checks all the others, new ones
+          # included. Remove a device tree from the list once it passes.
+          DTS_KNOWN_FAILURES: >-
+            at91-sama5d27_som1_ek.dts
+            at91-sama5d27_wlsom1_ek.dts
+            at91-sama5d2_xplained.dts
+            at91-sama7g54_ek.dts
+            embedded_dtb_test.dts
+            fsl-lx2160a-qds.dts
+            fsl-lx2160a-rdb.dts
+            hikey.dts
+            qcom/eliza-cqs-evk-emmc.dts
+            stm32mp135f-dk.dts
+            stm32mp157a-dhcor-avenger96.dts
+            stm32mp157a-dk1-scmi.dts
+            stm32mp157a-dk1.dts
+            stm32mp157c-dhcom-pdk2.dts
+            stm32mp157c-dk2-scmi.dts
+            stm32mp157c-dk2.dts
+            stm32mp157c-ed1-scmi.dts
+            stm32mp157c-ed1.dts
+            stm32mp157c-ev1-scmi.dts
+            stm32mp157c-ev1.dts
+            stm32mp215f-dk.dts
+            stm32mp235f-dk.dts
+            stm32mp257f-dk.dts
+            stm32mp257f-ev1.dts
+        run: |
+          for f in $(cd core/arch/arm/dts && find . -name '*.dts' -printf '%P\n' | sort); do
+            case " $DTS_KNOWN_FAILURES " in
+            *" $f "*) ;;
+            *) dts="$dts $f" ;;
+            esac
+          done
+          # As in Linux, the checks print what they find on the error output
+          # and go on, so a check fails when make fails or prints anything
+          # there. One out directory, so that the bindings are processed once.
+          # W=12 adds the dtc checks of the Linux W=1 and W=2 builds.
+          make O=out LINUX_PATH=linux dt_binding_check 2> dt-binding-check.log || failed=1
+          make O=out LINUX_PATH=linux DTS_FILES="$dts" W=12 dtbs_check 2> dtbs-check.log || failed=1
+          for log in dt-binding-check.log dtbs-check.log; do
+            if [ -s $log ]; then
+              echo "$log:"
+              cat $log
+              failed=1
+            fi
+          done
+          [ -z "$failed" ]
