@@ -6,6 +6,15 @@
 #ifndef TARGET_CONFIG_H
 #define TARGET_CONFIG_H
 
+#define TCSR_BOOT_MISC_DETECT           UL(0x1FD9000)
+
+#define IMEM_BASE                       UL(0x14680000)
+#define IMEM_SIZE                       UL(0x27000)
+#define IMEM_DIAG_OFFSET                UL(0x720)
+#define DIAG_SIZE                       UL(0x3000)
+#define DIAG_BASE                       (IMEM_BASE + IMEM_SIZE - DIAG_SIZE)
+#define DIAG_LOG_START_INFO             (IMEM_BASE + IMEM_DIAG_OFFSET)
+
 #define GICD_BASE			UL(0x17200000)
 #define GICR_BASE			UL(0x17260000)
 
