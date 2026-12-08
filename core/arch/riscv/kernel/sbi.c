@@ -98,8 +98,9 @@ void sbi_init(void)
  */
 void sbi_print_info(void)
 {
-	unsigned long major = sbi_spec_version >> SBI_SPEC_VERSION_MAJOR_SHIFT;
-	unsigned long minor = sbi_spec_version;
+	unsigned long major __maybe_unused =
+		sbi_spec_version >> SBI_SPEC_VERSION_MAJOR_SHIFT;
+	unsigned long minor __maybe_unused = sbi_spec_version;
 	char buf[128] = { };
 	size_t pos = 0;
 	size_t n = 0;
