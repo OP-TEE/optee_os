@@ -37,6 +37,15 @@
 #define AOP_MSG_RAM_BASE         UL(0x0C300000)
 #define AOP_MSG_RAM_SIZE         UL(0x00100000)
 
+#define AOSS_BASE				UL(0x0b000000)
+#define AOSS_SIZE				UL(0x04000000)
+
+#define TCSR_BASE				UL(0x01f00000)
+#define TCSR_SIZE				UL(0x00100000)
+
+#define LPASS_BASE				UL(0x33000000)
+#define LPASS_SIZE				UL(0x03c00000)
+
 #define TLMM_BASE					UL(0x0f000000)
 #define TLMM_BASE_SIZE				UL(0x01000000)
 
