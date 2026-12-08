@@ -100,6 +100,7 @@ $(foreach t, $(sort $(wildcard ta/*/user_ta.mk)), $(eval $(call build-user-ta,$(
 endif
 endif
 
+include mk/dt-schema.mk
 include mk/cleandirs.mk
 
 .PHONY: clean
