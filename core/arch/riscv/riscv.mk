@@ -85,6 +85,10 @@ ifeq ($(CFG_RISCV_SBI_MPXY_RPMI),y)
 $(call force,CFG_RISCV_SBI_MPXY,y)
 endif
 
+# 'y' to enable the RPMI channels, through which the drivers of the RPMI
+# service groups reach them whatever the RPMI transport is.
+CFG_RISCV_RPMI ?= n
+
 # 'y' to let M-mode secure monitor handle the communication between OP-TEE OS
 # and untrusted domain.
 CFG_RISCV_WITH_M_MODE_SM ?= n

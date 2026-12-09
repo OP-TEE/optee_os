@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /*
- * Copyright 2025 NXP
+ * Copyright 2025-2026 NXP
  */
 
 #ifndef __DRIVERS_RPMI_H
@@ -10,6 +10,11 @@
 
 #include <compiler.h>
 #include <stdint.h>
+#include <util.h>
+
+/* Version of the RPMI specification or of an RPMI service group */
+#define RPMI_VERSION(major, minor) \
+	(SHIFT_U32((major), 16) | ((minor) & GENMASK_32(15, 0)))
 
 /* RPMI error codes */
 enum rpmi_error_codes {
