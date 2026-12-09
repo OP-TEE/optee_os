@@ -16,13 +16,7 @@
 #define LPASS_LPASS_EFUSE_Q6SS_EVB_SEL    0x12eb000
 
 static const struct fw_rsc_devmem lpass_mem_res[] = {
-	{ .name = "gcc_lpass", .flags = IOMMU_READ | IOMMU_WRITE,
-		.da = GCC_BASE + 0x47000, .pa = GCC_BASE + 0x47000,
-		.len = 0x1000, },
-	{ .name = "tcsr", .flags = IOMMU_READ | IOMMU_WRITE,
-		.da = TCSR_BASE, .pa = TCSR_BASE, .len = TCSR_SIZE, },
-	{ .name = "aoss_cc", .flags = IOMMU_READ | IOMMU_WRITE,
-		.da = AOSS_BASE, .pa = AOSS_BASE, .len = AOSS_SIZE, },
+	/* Devmem windows to expose are to be decided later. */
 };
 
 DEFINE_RESOURCE_TABLE(LPASS, ARRAY_SIZE(lpass_mem_res));
@@ -55,7 +49,6 @@ static TEE_Result lpass_get_resource_table(struct resource_table *rt,
 	static struct resource_table table = {
 		.ver = 1,
 		.num = LPASS_NUM_MEM_RESOURCES,
-		.offset[LPASS_NUM_MEM_RESOURCES - 1] = 0,
 	};
 
 	return get_mem_rsc(rt, rt_size, &table, &header, lpass_mem_res,
