@@ -23,8 +23,9 @@ FUNC _ldelf_start , :
 	 */
 	adr	r4, reloc_begin_rel
 	ldr	r5, reloc_begin_rel
-	ldr	r6, reloc_end_rel
 	add	r5, r5, r4
+	adr	r4, reloc_end_rel
+	ldr	r6, reloc_end_rel
 	add	r6, r6, r4
 	cmp	r5, r6
 	beq	2f
