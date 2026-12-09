@@ -98,18 +98,19 @@ void sbi_init(void)
  */
 void sbi_print_info(void)
 {
-	unsigned long major __maybe_unused =
-		sbi_spec_version >> SBI_SPEC_VERSION_MAJOR_SHIFT;
-	unsigned long minor __maybe_unused = sbi_spec_version;
 	char buf[128] = { };
 	size_t pos = 0;
 	size_t n = 0;
 	int rc = 0;
 
-	major &= SBI_SPEC_VERSION_MAJOR_MASK;
-	minor &= SBI_SPEC_VERSION_MINOR_MASK;
+	if (TRACE_LEVEL < TRACE_INFO)
+		return;
+
 	IMSG("SBI v%lu.%lu, implementation ID %#lx version %#lx",
-	     major, minor, sbi_impl_id, sbi_impl_version);
+	     (sbi_spec_version >> SBI_SPEC_VERSION_MAJOR_SHIFT) &
+	     SBI_SPEC_VERSION_MAJOR_MASK,
+	     sbi_spec_version & SBI_SPEC_VERSION_MINOR_MASK,
+	     sbi_impl_id, sbi_impl_version);
 
 	for (n = 0; n < ARRAY_SIZE(sbi_exts); n++) {
 		if (!sbi_ext_present[n])
