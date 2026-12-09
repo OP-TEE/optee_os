@@ -20,6 +20,9 @@ CFG_PREALLOC_RPC_CACHE ?= n
 
 # Random data comes from the CSRNG, nothing else needs a crypto library
 CFG_CRYPTO ?= n
+
+# Nothing stores data without user TAs, and RPMB FS needs the crypto library
+$(call force,CFG_RPMB_FS,n,low memory profile has no crypto library)
 else
 # Only the default profile describes the platform in a DT
 $(call force,CFG_EMBED_DTB,y)
