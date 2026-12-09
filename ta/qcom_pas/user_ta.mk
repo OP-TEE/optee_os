@@ -6,6 +6,5 @@ endif
 
 CFG_QCOM_PAS_AUTH ?= n
 
-# Platform-specific configs may override these default values
-CFG_PAS_MD_SLOTS ?= 8
+# Platform-specific configs may override this default value
 CFG_PAS_TA_HEAP_SIZE ?= (128 * 1024)
