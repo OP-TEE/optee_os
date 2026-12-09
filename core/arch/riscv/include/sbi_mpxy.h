@@ -159,13 +159,15 @@ int sbi_mpxy_write_attributes(uint32_t channel_id, uint32_t base_attribute_id,
 			      uint32_t attribute_count,
 			      uint32_t *attributes_buf);
 int sbi_mpxy_send_message_with_response(uint32_t channel_id,
-					uint32_t message_id, void *message,
+					uint32_t message_id,
+					const void *message,
 					unsigned long message_len,
 					void *response,
 					unsigned long max_response_len,
 					unsigned long *response_len);
 int sbi_mpxy_send_message_without_response(uint32_t channel_id,
-					   uint32_t message_id, void *message,
+					   uint32_t message_id,
+					   const void *message,
 					   unsigned long message_len);
 int sbi_mpxy_get_channel_count(uint32_t *channel_count);
 int
