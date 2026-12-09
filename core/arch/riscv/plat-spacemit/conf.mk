@@ -1,12 +1,12 @@
-# SpacemiT K1: OP-TEE runs in S-mode, under the M-mode firmware.
+# SpacemiT K1 and K3: OP-TEE runs in S-mode, under the M-mode firmware.
 PLATFORM_FLAVOR ?= k1
-ifeq ($(filter k1,$(PLATFORM_FLAVOR)),)
+ifeq ($(filter k1 k3,$(PLATFORM_FLAVOR)),)
 $(error Unsupported platform flavor "$(PLATFORM_FLAVOR)")
 endif
 
 $(call force,CFG_RV64_core,y)
 
-# X60 cores: RV64GCV; V is left off for now
+# X60 (K1) and X100 (K3) cores: RV64GCV; V is left off for now
 $(call force,CFG_RISCV_ISA_C,y)
 $(call force,CFG_RISCV_FPU,y)
 
@@ -53,7 +53,11 @@ CFG_RISCV_WITH_M_MODE_SM ?= y
 
 supported-ta-targets = ta_rv64
 
-# TEE memory: board default
+# TEE memory: board defaults
+ifeq ($(PLATFORM_FLAVOR),k3)
+CFG_TDDRAM_START ?= 0x1c0000000
+else
 CFG_TDDRAM_START ?= 0x36000000
+endif
 CFG_TDDRAM_SIZE ?= 0x02000000
 CFG_TEE_RAM_VA_SIZE ?= 0x00200000
