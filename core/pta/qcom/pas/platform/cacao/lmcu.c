@@ -42,6 +42,7 @@ struct lmcu_regs {
 	uint32_t num_cache_sid;
 	uint8_t cache_sid_val[MAX_CACHE_SID];
 	uint32_t tile0_reset_vector;
+	uint32_t reset_vector_val;
 	uint32_t spare_reg0;
 };
 
@@ -57,6 +58,7 @@ static const struct lmcu_regs lmcu0_regs = {
 	.num_cache_sid = MAX_CACHE_SID,
 	.cache_sid_val = { 0, 0, 12 },
 	.tile0_reset_vector = 0x208c018,
+	.reset_vector_val = 0xa2647000,
 	.spare_reg0 = 0x2080100,
 };
 
@@ -75,6 +77,7 @@ static const struct lmcu_regs lmcu1_regs = {
 	.num_cache_sid = 2,
 	.cache_sid_val = { 0, 0 },
 	.tile0_reset_vector = 0x248c018,
+	.reset_vector_val = 0xa2e67000,
 	.spare_reg0 = 0x2480100,
 };
 
@@ -138,7 +141,8 @@ static TEE_Result lmcu_fw_start(struct qcom_pas_data *data,
 				i * LMCU_NONCACHE_SID_STRIDE,
 				LMCU_CACHE_SID_MASK, regs->cache_sid_val[i]);
 
-	io_write32(base + regs->tile0_reset_vector, data->fw_base);
+	/* Fixed reset vector for now, instead of the client's firmware base */
+	io_write32(base + regs->tile0_reset_vector, regs->reset_vector_val);
 	io_write32(base + regs->spare_reg0, dtb->fw_base);
 
 	return TEE_SUCCESS;
