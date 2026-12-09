@@ -2,7 +2,7 @@
 /*
  * Copyright (c) 2026 Ahmed Fardi
  *
- * SpacemiT K1 platform configuration
+ * SpacemiT K1 and K3 platform configuration
  */
 
 #ifndef PLATFORM_CONFIG_H

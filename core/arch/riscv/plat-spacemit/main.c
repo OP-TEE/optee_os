@@ -2,7 +2,7 @@
 /*
  * Copyright (c) 2026 Ahmed Fardi
  *
- * SpacemiT K1 platform
+ * SpacemiT K1 and K3 platform
  */
 
 #include <console.h>
