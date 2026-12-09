@@ -32,3 +32,7 @@ endif
 
 # Secure memory for the IPC buffers shared with TME-Lite, right after TZDRAM
 CFG_TMEL_COM_IPCBUF_CARVEOUT_SIZE ?= 0x3000
+
+# RPMB FS is opt-in (CFG_RPMB_FS=y). Keep the first FAT entries cached, 2 kB
+# of heap, rather than reading them back from the eMMC on every traversal.
+CFG_RPMB_FS_CACHE_ENTRIES ?= 8
