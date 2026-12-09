@@ -23,6 +23,9 @@ CFG_CRYPTO ?= n
 
 # This profile has no DT: its configuration describes the platform
 $(call force,CFG_DT,n)
+
+# Nothing stores data without user TAs, and RPMB FS needs the crypto library
+$(call force,CFG_RPMB_FS,n,low memory profile has no crypto library)
 else
 # Only the default profile describes the platform in a DT
 $(call force,CFG_EMBED_DTB,y)
