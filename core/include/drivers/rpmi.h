@@ -3,8 +3,8 @@
  * Copyright 2025 NXP
  */
 
-#ifndef __RPMI_H
-#define __RPMI_H
+#ifndef __DRIVERS_RPMI_H
+#define __DRIVERS_RPMI_H
 
 #ifndef __ASSEMBLER__
 
@@ -124,4 +124,4 @@ enum rpmi_servicegroup_id {
 };
 
 #endif /*__ASSEMBLER__*/
-#endif /*__RPMI_H*/
+#endif /*__DRIVERS_RPMI_H*/

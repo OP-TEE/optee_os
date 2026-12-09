@@ -3,8 +3,8 @@
  * Copyright (c) 2025 NXP
  */
 
+#include <drivers/rpmi.h>
 #include <riscv.h>
-#include <rpmi.h>
 #include <sbi.h>
 #include <sbi_mpxy.h>
 #include <sbi_mpxy_rpmi.h>
