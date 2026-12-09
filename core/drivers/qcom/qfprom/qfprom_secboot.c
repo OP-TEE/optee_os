@@ -18,6 +18,8 @@
 
 register_phys_mem_pgdir(MEM_AREA_IO_SEC, TCSR_SOC_HW_VERSION_ADDR,
 			CORE_MMU_PGDIR_SIZE);
+register_phys_mem_pgdir(MEM_AREA_IO_SEC, SECURITY_CONTROL_BASE,
+			CORE_MMU_PGDIR_SIZE);
 
 TEE_Result qcom_secboot_is_enabled(bool *enabled)
 {
@@ -53,15 +55,43 @@ TEE_Result qcom_secboot_is_use_serial_num_enabled(bool *enabled)
 	return TEE_SUCCESS;
 }
 
-TEE_Result qcom_secboot_get_root_of_trust(uint8_t *hash, size_t len)
+#ifdef QFPROM_ROOT_OF_TRUST_SENSE_OFFSET
+/*
+ * The root-of-trust hash is spread over QFPROM_ROOT_OF_TRUST_SENSE_REG_COUNT
+ * consecutive registers which alternately hold 32 and 24 bits of it, least
+ * significant bit first.
+ */
+static TEE_Result read_root_of_trust(uint8_t *hash, size_t len)
+{
+	size_t bit_pos = 0;
+	size_t reg = 0;
+
+	memset(hash, 0, len);
+
+	for (reg = 0; reg < QFPROM_ROOT_OF_TRUST_SENSE_REG_COUNT; reg++) {
+		uint32_t width = (reg % 2) ? 24 : 32;
+		uint32_t value = 0;
+		uint32_t bit = 0;
+		TEE_Result res = TEE_ERROR_GENERIC;
+
+		res = read_sense_reg(QFPROM_ROOT_OF_TRUST_SENSE_OFFSET +
+				     reg * sizeof(uint32_t), &value);
+		if (res)
+			return res;
+
+		for (bit = 0; bit < width && bit_pos < len * 8;
+		     bit++, bit_pos++) {
+			if (value & BIT32(bit))
+				hash[bit_pos / 8] |= U(1) << (bit_pos % 8);
+		}
+	}
+
+	return bit_pos == len * 8 ? TEE_SUCCESS : TEE_ERROR_BAD_FORMAT;
+}
+#else
+static TEE_Result read_root_of_trust(uint8_t *hash, size_t len)
 {
 	size_t off = 0;
-
-	if (!hash)
-		return TEE_ERROR_BAD_PARAMETERS;
-
-	if (len != QFPROM_ROOT_OF_TRUST_BYTE_SIZE)
-		return TEE_ERROR_BAD_PARAMETERS;
 
 	for (off = 0; off < len; off += sizeof(uint32_t)) {
 		TEE_Result res = TEE_ERROR_GENERIC;
@@ -75,6 +105,18 @@ TEE_Result qcom_secboot_get_root_of_trust(uint8_t *hash, size_t len)
 	}
 
 	return TEE_SUCCESS;
+}
+#endif
+
+TEE_Result qcom_secboot_get_root_of_trust(uint8_t *hash, size_t len)
+{
+	if (!hash)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	if (len != QFPROM_ROOT_OF_TRUST_BYTE_SIZE)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	return read_root_of_trust(hash, len);
 }
 
 TEE_Result qcom_secboot_get_device_ids(struct qcom_secboot_device_ids *ids)
@@ -94,7 +136,7 @@ TEE_Result qcom_secboot_get_device_ids(struct qcom_secboot_device_ids *ids)
 	res = read_sense_reg(JTAG_ID_OFFSET, &val);
 	if (res)
 		return res;
-	ids->jtag_id = val & JTAG_ID_AUTH_BMSK;
+	ids->jtag_id = (val & JTAG_ID_AUTH_BMSK) >> JTAG_ID_AUTH_SHFT;
 
 	res = read_sense_reg(SERIAL_NUM_OFFSET, &ids->serial_num);
 	if (res)
