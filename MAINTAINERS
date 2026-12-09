@@ -410,6 +410,8 @@ RISC-V
 R:	Marouene Boubakri <marouene.boubakri@nxp.com> [@maroueneboubakri]
 S:	Maintained
 F:	core/arch/riscv/
+F:	core/drivers/rpmi/
+F:	core/include/drivers/rpmi*.h
 F:	lib/libutee/arch/riscv/
 F:	lib/libutils/ext/arch/riscv/
 F:	lib/libutils/isoc/arch/riscv/
