@@ -86,6 +86,13 @@ $(call force,CFG_RISCV_SBI_MPXY,y)
 $(call force,CFG_RISCV_RPMI,y)
 endif
 
+# 'y' to retrieve and complete the RPMI messages forwarded to OP-TEE OS
+# through the RPMI REQUEST_FORWARD service group.
+CFG_RISCV_RPMI_REQFWD ?= n
+ifeq ($(CFG_RISCV_RPMI_REQFWD),y)
+$(call force,CFG_RISCV_RPMI,y)
+endif
+
 # 'y' to enable the RPMI channels, through which the drivers of the RPMI
 # service groups reach them whatever the RPMI transport is.
 CFG_RISCV_RPMI ?= n
