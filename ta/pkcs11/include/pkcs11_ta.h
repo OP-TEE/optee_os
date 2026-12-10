@@ -894,7 +894,7 @@ enum pkcs11_user_type {
  *
  * When calling C_InitToken() mode is determined based on SO PIN value.
  * - If the PIN is empty (or NULL_PTR) then active client TEE Identity will be
- *   used as SO TEE Identity
+ *   used as SO TEE Identity. A new token rejects TEE_LOGIN_PUBLIC here.
  * - If the PIN is given then normal PIN behavior is used
  *
  * Once TEE Identity based authentication is activated following operational

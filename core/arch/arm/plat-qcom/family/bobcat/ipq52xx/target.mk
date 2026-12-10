@@ -20,6 +20,9 @@ CFG_PREALLOC_RPC_CACHE ?= n
 
 # Random data comes from the CSRNG, nothing else needs a crypto library
 CFG_CRYPTO ?= n
+
+# This profile has no DT: its configuration describes the platform
+$(call force,CFG_DT,n)
 else
 # Only the default profile describes the platform in a DT
 $(call force,CFG_EMBED_DTB,y)

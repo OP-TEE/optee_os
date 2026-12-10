@@ -484,6 +484,13 @@ S:	Maintained
 F:	core/arch/arm/plat-ti/
 F:	core/arch/arm/plat-k3/
 
+Transfer List
+R:	Raymond Mao <raymondmaoca@gmail.com> [@raymo200915]
+S:	Maintained
+F:	core/include/kernel/transfer_list.h
+F:	core/kernel/transfer_list.c
+F:	core/pta/tests/transfer_list.c
+
 Virtualization support
 R:	Volodymyr Babchuk <vlad.babchuk@gmail.com> [@lorc]
 S:	Maintained

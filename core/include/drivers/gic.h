@@ -81,6 +81,20 @@ static inline void gic_init(paddr_t gicc_base_pa, paddr_t gicd_base_pa)
 	gic_init_v3(gicc_base_pa, gicd_base_pa, 0);
 }
 
+#ifdef CFG_DT
+/*
+ * Like gic_init() and gic_init_v3(), but takes the register windows from the
+ * GIC node of the DT. Returns an error, and leaves the GIC alone, if the DT
+ * has no GIC node that the driver can set up.
+ */
+TEE_Result gic_init_from_dt(void);
+#else
+static inline TEE_Result gic_init_from_dt(void)
+{
+	return TEE_ERROR_NOT_SUPPORTED;
+}
+#endif /* CFG_DT */
+
 /* Donates one of the secure SGIs to normal world */
 void gic_init_donate_sgi_to_ns(size_t it);
 

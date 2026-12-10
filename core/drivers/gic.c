@@ -1177,6 +1177,10 @@ static TEE_Result dt_get_gic_chip_cb(struct dt_pargs *arg, void *priv_data,
 
 static TEE_Result gic_probe(const void *fdt, int offs, const void *cd __unused)
 {
+	/* Only a node that is an interrupt controller can provide interrupts */
+	if (!fdt_getprop(fdt, offs, "interrupt-controller", NULL))
+		return TEE_SUCCESS;
+
 	if (interrupt_register_provider(fdt, offs, dt_get_gic_chip_cb,
 					&gic_data.chip))
 		panic();
@@ -1184,12 +1188,21 @@ static TEE_Result gic_probe(const void *fdt, int offs, const void *cd __unused)
 	return TEE_SUCCESS;
 }
 
+/*
+ * gic.c is built for one GIC version: the windows of a node of the other
+ * one do not fit, so match only the compatibles of the built version.
+ */
 static const struct dt_device_match gic_match_table[] = {
+#ifndef _CFG_ARM_GIC_V3_OR_V4
 	{ .compatible = "arm,cortex-a15-gic" },
 	{ .compatible = "arm,cortex-a7-gic" },
 	{ .compatible = "arm,cortex-a5-gic" },
 	{ .compatible = "arm,cortex-a9-gic" },
 	{ .compatible = "arm,gic-400" },
+	{ .compatible = "qcom,msm-qgic2" },
+#else
+	{ .compatible = "arm,gic-v3" },
+#endif
 	{ }
 };
 
@@ -1198,6 +1211,87 @@ DEFINE_DT_DRIVER(gic_dt_driver) = {
 	.match_table = gic_match_table,
 	.probe = gic_probe,
 };
+
+/*
+ * gic_init_v3() takes the redistributors as one block, GIC_REDIST_REG_SIZE
+ * apart: refuse a GICv3 node that splits or spaces them otherwise.
+ */
+static TEE_Result check_redist_layout(const void *fdt, int node)
+{
+	uint32_t regions = 0;
+	uint64_t stride = 0;
+
+	regions = fdt_read_uint32_default(fdt, node, "#redistributor-regions",
+					  1);
+	if (regions != 1) {
+		EMSG("GIC: %"PRIu32" redistributor regions, one is supported",
+		     regions);
+		return TEE_ERROR_NOT_SUPPORTED;
+	}
+
+	if (!dt_getprop_as_number(fdt, node, "redistributor-stride",
+				  &stride) && stride != GIC_REDIST_REG_SIZE) {
+		EMSG("GIC: redistributor stride %#"PRIx64", %#x is supported",
+		     stride, GIC_REDIST_REG_SIZE);
+		return TEE_ERROR_NOT_SUPPORTED;
+	}
+
+	return TEE_SUCCESS;
+}
+
+/*
+ * The first register window of the GIC node is the distributor, the second
+ * one the CPU interface (GICv2) or the redistributors (GICv3 and GICv4).
+ * OP-TEE uses no other window.
+ */
+TEE_Result gic_init_from_dt(void)
+{
+	const struct dt_device_match *dm = NULL;
+	const void *fdt = get_dt();
+	TEE_Result res = TEE_ERROR_GENERIC;
+	paddr_t base[2] = { };
+	size_t size[2] = { };
+	size_t i = 0;
+	int node = -1;
+
+	if (!fdt) {
+		EMSG("GIC: no DT");
+		return TEE_ERROR_ITEM_NOT_FOUND;
+	}
+
+	for (dm = gic_match_table; dm->compatible && node < 0; dm++)
+		node = fdt_node_offset_by_compatible(fdt, -1, dm->compatible);
+	if (node < 0) {
+		EMSG("GIC: no GIC node in the DT");
+		return TEE_ERROR_ITEM_NOT_FOUND;
+	}
+
+	if (IS_ENABLED2(_CFG_ARM_GIC_V3_OR_V4)) {
+		res = check_redist_layout(fdt, node);
+		if (res)
+			return res;
+	}
+
+	for (i = 0; i < ARRAY_SIZE(base); i++) {
+		if (fdt_get_reg_props_by_index(fdt, node, i, &base[i],
+					       &size[i])) {
+			EMSG("GIC: no register window %zu in the DT", i);
+			return TEE_ERROR_BAD_FORMAT;
+		}
+		if (!core_mmu_add_mapping(MEM_AREA_IO_SEC, base[i], size[i])) {
+			EMSG("GIC: cannot map %#"PRIxPA, base[i]);
+			return TEE_ERROR_GENERIC;
+		}
+	}
+
+	DMSG("GIC: bases from DT: %#"PRIxPA" %#"PRIxPA, base[0], base[1]);
+	if (IS_ENABLED2(_CFG_ARM_GIC_V3_OR_V4))
+		gic_init_v3(0, base[0], base[1]);
+	else
+		gic_init(base[1], base[0]);
+
+	return TEE_SUCCESS;
+}
 #endif /*CFG_DT*/
 
 static TEE_Result gic_set_primary_done(void)
