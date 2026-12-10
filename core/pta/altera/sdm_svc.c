@@ -755,6 +755,7 @@ free_bounce:
 static TEE_Result cmd_sdm_get_prov_data(uint32_t ptypes,
 					TEE_Param params[TEE_NUM_PARAMS])
 {
+	struct thread_smc_args args = { };
 	const uint32_t exp_ptypes =
 		TEE_PARAM_TYPES(TEE_PARAM_TYPE_MEMREF_OUTPUT,
 				TEE_PARAM_TYPE_NONE,
@@ -827,6 +828,7 @@ free_bounce:
 static TEE_Result cmd_sdm_read_user_fuses(uint32_t ptypes,
 					  TEE_Param params[TEE_NUM_PARAMS])
 {
+	struct thread_smc_args args = { };
 	const uint32_t exp_ptypes =
 		TEE_PARAM_TYPES(TEE_PARAM_TYPE_MEMREF_OUTPUT,
 				TEE_PARAM_TYPE_NONE,
@@ -902,6 +904,7 @@ free_bufs:
 static TEE_Result cmd_sdm_prog_user_fuses(uint32_t ptypes,
 					  TEE_Param params[TEE_NUM_PARAMS])
 {
+	struct thread_smc_args args = { };
 	const uint32_t exp_ptypes =
 		TEE_PARAM_TYPES(TEE_PARAM_TYPE_MEMREF_INPUT,
 				TEE_PARAM_TYPE_VALUE_INPUT,
