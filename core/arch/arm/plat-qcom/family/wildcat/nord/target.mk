@@ -21,3 +21,14 @@ CFG_QCOM_TLMM ?= y
 
 $(call force,CFG_QCOM_CSRNG,y)
 CFG_WITH_SOFTWARE_PRNG ?= n
+
+# ICB (base/RPMh variant) depends on both RPMH_CLIENT and CMD_DB.
+CFG_QCOM_ICB ?= y
+ifeq ($(CFG_QCOM_ICB),y)
+$(call force,CFG_QCOM_RPMH_CLIENT,y)
+$(call force,CFG_QCOM_CMD_DB,y)
+endif
+
+ifeq ($(CFG_QCOM_ICB),y)
+CFG_QCOM_ICB_MAX_CLIENTS = 9
+endif
