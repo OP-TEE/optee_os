@@ -291,6 +291,52 @@ void boot_mem_foreach_padding(bool (*func)(vaddr_t va, size_t len, void *ptr),
 	}
 }
 
+/*
+ * Permanently close the boot allocator: record the final top of the
+ * permanent allocations (boot_mem_release_tmp_alloc() still needs it after
+ * mem_start is overwritten here) and then empty the free window so that any
+ * later boot_mem_alloc*() call aborts.
+ */
+static void boot_mem_stop_alloc(struct boot_mem_desc *desc)
+{
+	desc->final_mem_start = desc->mem_start;
+	desc->mem_start = desc->mem_end;
+}
+
+/*
+ * Hand a page-aligned VA range [va, end) back to whoever owns physical memory
+ * at runtime. The backing physical pages have already been put in their final
+ * home by the caller (added to the pager's pool, or kept reserved in the nexus
+ * physical memory pool); this only disposes of the now-unused core VA mapping:
+ *   - pager build: the pages are made pageable (pager_add_pages());
+ *   - otherwise:   the core mapping is torn down (core_mmu_unmap_pages()).
+ * An empty range (end <= va) is nothing to hand over.
+ */
+static void boot_mem_hand_over(vaddr_t va, vaddr_t end)
+{
+	size_t n = 0;
+
+	if (end <= va)
+		return;
+
+	n = end - va;
+	DMSG("Releasing %zu bytes from va %#"PRIxVA, n, va);
+	if (IS_ENABLED(CFG_WITH_PAGER))
+		pager_add_pages(va, n / SMALL_PAGE_SIZE);
+	else
+		core_mmu_unmap_pages(va, n / SMALL_PAGE_SIZE);
+}
+
+/*
+ * Hand the still-unused free window [mem_start, mem_end) over to whoever owns
+ * physical memory at runtime, then close the boot allocator. This is a
+ * hand-off, not just a free. In a non-pager build the single boot reservation
+ * held in the nexus physical memory pool is first split so that only the
+ * permanent and temporary sub-ranges stay reserved and the free middle is
+ * returned to the pool; boot_mem_hand_over() then disposes of the middle's VA
+ * mapping. The temporary sub-range is released later by
+ * boot_mem_release_tmp_alloc().
+ */
 vaddr_t boot_mem_release_unused(void)
 {
 	tee_mm_entry_t *mm = NULL;
@@ -315,87 +361,77 @@ vaddr_t boot_mem_release_unused(void)
 	va = ROUNDUP(boot_mem_desc->mem_start, SMALL_PAGE_SIZE);
 	tmp_va = ROUNDDOWN(boot_mem_desc->mem_end, SMALL_PAGE_SIZE);
 
-	if (IS_ENABLED(CFG_WITH_PAGER)) {
-		if (tmp_va > va) {
-			n = tmp_va - va;
-			DMSG("Releasing %zu bytes from va %#"PRIxVA, n, va);
-			pager_add_pages(va, n / SMALL_PAGE_SIZE);
-		}
-		goto out;
+	if (!IS_ENABLED(CFG_WITH_PAGER)) {
+		/*
+		 * Split the single boot reservation in the nexus pool into
+		 * the permanent and temporary sub-ranges, returning the free
+		 * middle [va, tmp_va) to the pool.
+		 */
+		pa = vaddr_to_phys(ROUNDUP(boot_mem_desc->orig_mem_start,
+					   SMALL_PAGE_SIZE));
+		mm = nex_phys_mem_mm_find(pa);
+		if (!mm)
+			panic();
+
+		tmp_n = boot_mem_desc->orig_mem_end - tmp_va;
+		tmp_pa = vaddr_to_phys(tmp_va);
+
+		pa = tee_mm_get_smem(mm);
+		n = vaddr_to_phys(boot_mem_desc->mem_start) - pa;
+		tee_mm_free(mm);
+		DMSG("Carving out %#"PRIxPA"..%#"PRIxPA, pa, pa + n - 1);
+		mm = nex_phys_mem_alloc2(pa, n);
+		if (!mm)
+			panic();
+		mm = nex_phys_mem_alloc2(tmp_pa, tmp_n);
+		if (!mm)
+			panic();
 	}
 
-	pa = vaddr_to_phys(ROUNDUP(boot_mem_desc->orig_mem_start,
-				   SMALL_PAGE_SIZE));
-	mm = nex_phys_mem_mm_find(pa);
-	if (!mm)
-		panic();
-
-	tmp_n = boot_mem_desc->orig_mem_end - tmp_va;
-	tmp_pa = vaddr_to_phys(tmp_va);
-
-	pa = tee_mm_get_smem(mm);
-	n = vaddr_to_phys(boot_mem_desc->mem_start) - pa;
-	tee_mm_free(mm);
-	DMSG("Carving out %#"PRIxPA"..%#"PRIxPA, pa, pa + n - 1);
-	mm = nex_phys_mem_alloc2(pa, n);
-	if (!mm)
-		panic();
-	mm = nex_phys_mem_alloc2(tmp_pa, tmp_n);
-	if (!mm)
-		panic();
-
-	n = tmp_va - boot_mem_desc->mem_start;
-	DMSG("Releasing %zu bytes from va %#"PRIxVA, n, va);
-
-	/* Unmap the now unused pages */
-	core_mmu_unmap_pages(va, n / SMALL_PAGE_SIZE);
-
-out:
-	boot_mem_desc->final_mem_start = boot_mem_desc->mem_start;
-	/* Stop further allocations. */
-	boot_mem_desc->mem_start = boot_mem_desc->mem_end;
+	/* Hand the free middle [va, tmp_va) over and close the allocator. */
+	boot_mem_hand_over(va, tmp_va);
+	boot_mem_stop_alloc(boot_mem_desc);
 	return va;
 }
 
+/*
+ * Hand the temporary allocations over and retire the boot allocator for good.
+ * Like boot_mem_release_unused() this is a hand-off, not just a free: the
+ * temporary sub-range [va, end_va) is handed over by boot_mem_hand_over(). va
+ * is clamped to ROUNDUP(final_mem_start) so the page shared with the last
+ * permanent allocation is never released. In a non-pager build end_va comes
+ * from the temporary reservation looked up in the nexus physical memory pool.
+ */
 void boot_mem_release_tmp_alloc(void)
 {
 	tee_mm_entry_t *mm = NULL;
-	vaddr_t tmp_va = 0;
+	vaddr_t end_va = 0;
 	vaddr_t va = 0;
 	paddr_t pa = 0;
-	size_t n = 0;
 
 	assert(boot_mem_desc &&
 	       boot_mem_desc->mem_start == boot_mem_desc->mem_end);
 
 	va = MAX(ROUNDDOWN(boot_mem_desc->mem_end, SMALL_PAGE_SIZE),
 		 ROUNDUP(boot_mem_desc->final_mem_start, SMALL_PAGE_SIZE));
-	if (IS_ENABLED(CFG_WITH_PAGER)) {
-		tmp_va = ROUNDDOWN(boot_mem_desc->orig_mem_end,
-				   SMALL_PAGE_SIZE);
-		if (tmp_va > va) {
-			n = tmp_va - va;
-			DMSG("Releasing %zu bytes from va %#"PRIxVA, n, va);
-			pager_add_pages(va, n / SMALL_PAGE_SIZE);
-		}
 
-		boot_mem_desc = NULL;
-		return;
+	if (IS_ENABLED(CFG_WITH_PAGER)) {
+		end_va = ROUNDDOWN(boot_mem_desc->orig_mem_end,
+				   SMALL_PAGE_SIZE);
+	} else {
+		/*
+		 * The temporary sub-range is a reservation in the nexus pool.
+		 */
+		pa = vaddr_to_phys(va);
+		mm = nex_phys_mem_mm_find(pa);
+		if (!mm)
+			panic();
+		assert(pa == tee_mm_get_smem(mm));
+		end_va = va + tee_mm_get_bytes(mm);
 	}
 
-	pa = vaddr_to_phys(va);
+	boot_mem_hand_over(va, end_va);
 
-	mm = nex_phys_mem_mm_find(pa);
-	if (!mm)
-		panic();
-	assert(pa == tee_mm_get_smem(mm));
-	n = tee_mm_get_bytes(mm);
-
-	/* Boot memory allocation is now done */
+	/* Boot memory allocation is now done. */
 	boot_mem_desc = NULL;
-
-	DMSG("Releasing %zu bytes from va %#"PRIxVA, n, va);
-
-	/* Unmap the now unused pages */
-	core_mmu_unmap_pages(va, n / SMALL_PAGE_SIZE);
 }
