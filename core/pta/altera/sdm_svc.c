@@ -24,11 +24,6 @@
 #include <tee/tee_svc.h>
 #include <trace.h>
 
-/* SDM DMA remap/stream-control offsets in System Manager */
-#define SYSMGR_SDM_AWADDR_REMAP_OFF 0x280
-#define SYSMGR_SDM_ARADDR_REMAP_OFF 0x284
-#define SYSMGR_SDM_STREAM_CTRL_OFF 0x184
-
 #define SDM_STREAM_NS 0x03U
 #define SDM_STREAM_SECURE 0x33U
 #define SDM_REMAP_DRAM_BASE 0x80000000U
@@ -133,11 +128,6 @@
 #define INTEL_SIP_SMC_NS_LIST_STATUS_OK 0
 #define INTEL_SIP_SMC_NS_LIST_STATUS_BUSY 2
 
-/* SYSMGR regs reachable via INTEL_SIP_SMC_REG_WRITE */
-#define SDM_STREAM_CTRL_REG 0x10D12184U
-#define SDM_BE_AWADDR_REMAP_REG 0x10D12280U
-#define SDM_BE_ARADDR_REMAP_REG 0x10D12284U
-
 #define INTEL_SIP_SMC_STATUS_OK 0
 #define INTEL_SIP_SMC_STATUS_BUSY 1
 
@@ -204,6 +194,43 @@ static uint64_t sip_reg_write(uint64_t addr, uint64_t val)
 	return sip_smc_call(INTEL_SIP_SMC_REG_WRITE,
 			      addr, val, 0, 0, 0, 0);
 }
+
+static uint32_t sysmgr_read32(paddr_t pa)
+{
+	return io_read32((vaddr_t)phys_to_virt(pa, MEM_AREA_IO_NSEC,
+					       sizeof(uint32_t)));
+}
+
+#ifdef SDM_BE_AWADDR_REMAP_REG
+static void sdm_get_remap(uint32_t *awaddr, uint32_t *araddr)
+{
+	*awaddr = sysmgr_read32(SDM_BE_AWADDR_REMAP_REG);
+	*araddr = sysmgr_read32(SDM_BE_ARADDR_REMAP_REG);
+}
+
+static uint64_t sdm_set_remap(uint32_t awaddr, uint32_t araddr)
+{
+	uint64_t status = sip_reg_write(SDM_BE_AWADDR_REMAP_REG, awaddr);
+
+	if (status != INTEL_SIP_SMC_STATUS_OK)
+		return status;
+
+	return sip_reg_write(SDM_BE_ARADDR_REMAP_REG, araddr);
+}
+#else
+/* No SDM BE remap registers on this platform flavor */
+static void sdm_get_remap(uint32_t *awaddr, uint32_t *araddr)
+{
+	*awaddr = SDM_REMAP_DRAM_BASE;
+	*araddr = SDM_REMAP_DRAM_BASE;
+}
+
+static uint64_t sdm_set_remap(uint32_t awaddr __unused,
+			      uint32_t araddr __unused)
+{
+	return INTEL_SIP_SMC_STATUS_OK;
+}
+#endif
 
 static TEE_Result send_pubkey_program_phase2(uint64_t request_header)
 {
@@ -377,7 +404,6 @@ static TEE_Result cmd_sdm_sdos_crypt(uint32_t ptypes,
 	uint32_t smmu_dst = 0;
 	uint32_t session_id = 0;
 	size_t out_size = 0;
-	vaddr_t sysmgr = 0;
 	uint32_t awaddr_remap = 0;
 	uint32_t araddr_remap = 0;
 	uint32_t stream_ctrl = 0;
@@ -404,11 +430,8 @@ static TEE_Result cmd_sdm_sdos_crypt(uint32_t ptypes,
 		return TEE_ERROR_BAD_PARAMETERS;
 	}
 
-	sysmgr = (vaddr_t)phys_to_virt(SYSMGR_BASE, MEM_AREA_IO_NSEC,
-					SYSMGR_SIZE);
-	awaddr_remap = io_read32(sysmgr + SYSMGR_SDM_AWADDR_REMAP_OFF);
-	araddr_remap = io_read32(sysmgr + SYSMGR_SDM_ARADDR_REMAP_OFF);
-	stream_ctrl  = io_read32(sysmgr + SYSMGR_SDM_STREAM_CTRL_OFF);
+	sdm_get_remap(&awaddr_remap, &araddr_remap);
+	stream_ctrl = sysmgr_read32(SDM_STREAM_CTRL_REG);
 	saved_stream_ctrl = stream_ctrl;
 
 	/* SDM DMA targets TZDRAM only; cacheline-aligned secure bounce */
@@ -451,13 +474,23 @@ static TEE_Result cmd_sdm_sdos_crypt(uint32_t ptypes,
 
 	if (awaddr_remap != SDM_REMAP_DRAM_BASE ||
 	    araddr_remap != SDM_REMAP_DRAM_BASE) {
-		sip_reg_write(SDM_BE_AWADDR_REMAP_REG, SDM_REMAP_DRAM_BASE);
-		sip_reg_write(SDM_BE_ARADDR_REMAP_REG, SDM_REMAP_DRAM_BASE);
+		status = sdm_set_remap(SDM_REMAP_DRAM_BASE, SDM_REMAP_DRAM_BASE);
+		if (status != INTEL_SIP_SMC_STATUS_OK) {
+			EMSG("sdos_crypt: remap set fail 0x%" PRIx64, status);
+			res = TEE_ERROR_GENERIC;
+			goto close_session;
+		}
 		changed_remap = true;
 	}
 
 	if (stream_ctrl != SDM_STREAM_SECURE) {
-		sip_reg_write(SDM_STREAM_CTRL_REG, SDM_STREAM_SECURE);
+		status = sip_reg_write(SDM_STREAM_CTRL_REG, SDM_STREAM_SECURE);
+		if (status != INTEL_SIP_SMC_STATUS_OK) {
+			EMSG("sdos_crypt: stream_ctrl set fail 0x%" PRIx64,
+			     status);
+			res = TEE_ERROR_GENERIC;
+			goto close_session;
+		}
 		changed_stream = true;
 	}
 
@@ -499,12 +532,24 @@ static TEE_Result cmd_sdm_sdos_crypt(uint32_t ptypes,
 	params[2].memref.size = out_size;
 
 close_session:
-	if (changed_stream)
-		sip_reg_write(SDM_STREAM_CTRL_REG, saved_stream_ctrl);
+	if (changed_stream) {
+		status = sip_reg_write(SDM_STREAM_CTRL_REG, saved_stream_ctrl);
+		if (status != INTEL_SIP_SMC_STATUS_OK) {
+			EMSG("sdos_crypt: stream_ctrl restore fail 0x%" PRIx64,
+			     status);
+			if (!res)
+				res = TEE_ERROR_GENERIC;
+		}
+	}
 
 	if (changed_remap) {
-		sip_reg_write(SDM_BE_AWADDR_REMAP_REG, awaddr_remap);
-		sip_reg_write(SDM_BE_ARADDR_REMAP_REG, araddr_remap);
+		status = sdm_set_remap(awaddr_remap, araddr_remap);
+		if (status != INTEL_SIP_SMC_STATUS_OK) {
+			EMSG("sdos_crypt: remap restore fail 0x%" PRIx64,
+			     status);
+			if (!res)
+				res = TEE_ERROR_GENERIC;
+		}
 	}
 
 	status = sip_smc_call(ALTERA_SIP_SMC_ASYNC_FCS_CLOSE_CS_SESSION,
@@ -1525,15 +1570,9 @@ static TEE_Result sdm_remap_boot_init(void)
 {
 	uint64_t status = 0;
 
-	status = sip_reg_write(SDM_BE_AWADDR_REMAP_REG, SDM_REMAP_DRAM_BASE);
+	status = sdm_set_remap(SDM_REMAP_DRAM_BASE, SDM_REMAP_DRAM_BASE);
 	if (status != INTEL_SIP_SMC_STATUS_OK) {
-		EMSG("boot: AWADDR_REMAP write fail 0x%" PRIx64, status);
-		return TEE_ERROR_GENERIC;
-	}
-
-	status = sip_reg_write(SDM_BE_ARADDR_REMAP_REG, SDM_REMAP_DRAM_BASE);
-	if (status != INTEL_SIP_SMC_STATUS_OK) {
-		EMSG("boot: ARADDR_REMAP write fail 0x%" PRIx64, status);
+		EMSG("boot: SDM remap write fail 0x%" PRIx64, status);
 		return TEE_ERROR_GENERIC;
 	}
 
