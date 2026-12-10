@@ -8,6 +8,9 @@ srcs-y += mempool.c
 srcs-y += nex_strdup.c
 srcs-y += consttime_memcmp.c
 srcs-y += memzero_explicit.c
+ifneq ($(CFG_ARM64_$(sm)),y)
+srcs-y += memzero_dc.c
+endif
 srcs-y += fault_mitigation.c
 srcs-y += qsort_helpers.c
 srcs-y += array.c

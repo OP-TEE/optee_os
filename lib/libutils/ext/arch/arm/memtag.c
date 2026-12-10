@@ -13,17 +13,12 @@
 
 /* This is for AArch64 only, MTE is only available in this mode */
 
-static unsigned int dczid_block_size(void)
-{
-	return SHIFT_U32(4U, read_dczid_el0() & 0xf);
-}
-
 static bool data_zero_prohibited(void)
 {
 #ifdef __KERNEL__
 	return false;
 #else
-	return read_dczid_el0() & BIT(4);
+	return read_dczid_el0() & DCZID_EL0_DZP;
 #endif
 }
 

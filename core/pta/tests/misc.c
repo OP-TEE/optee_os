@@ -11,8 +11,12 @@
 #include <kernel/linker.h>
 #include <kernel/panic.h>
 #include <malloc.h>
+#include <memtag.h>
 #include <mm/core_memprot.h>
+#include <mm/mobj.h>
+#include <mm/phys_mem.h>
 #include <stdbool.h>
+#include <string_ext.h>
 #include <trace.h>
 #include <util.h>
 
@@ -660,6 +664,115 @@ static int self_test_va2pa(void)
 	return ret;
 }
 
+static bool buf_is(const uint8_t *buf, size_t len, uint8_t val)
+{
+	size_t n = 0;
+
+	for (n = 0; n < len; n++)
+		if (buf[n] != val)
+			return false;
+
+	return true;
+}
+
+/*
+ * Clear ranges with and without an unaligned head and tail around a
+ * 2 KiB aligned point (the largest DC ZVA block) and check that only the
+ * range reads zero.
+ */
+static int self_test_memzero_dc(void)
+{
+	static const struct {
+		int offs;
+		size_t len;
+	} t[] = {
+		{ 0, 0 }, { -1, 2 }, { 3, 7 }, { 0, 4096 }, { 5, 2048 + 17 },
+		{ -2047, 4095 },
+	};
+	size_t sz = 4 * 2048;
+	uint8_t *buf = NULL;
+	uint8_t *p = NULL;
+	size_t n = 0;
+	int ret = 0;
+
+	buf = malloc(sz);
+	if (!buf)
+		return -1;
+	p = (uint8_t *)ROUNDUP((vaddr_t)buf + 2048, 2048);
+
+	for (n = 0; n < ARRAY_SIZE(t); n++) {
+		uint8_t *s = p + t[n].offs;
+
+		memset(buf, 0xa5, sz);
+		memzero_dc(s, t[n].len);
+		if (!buf_is(buf, (size_t)(s - buf), 0xa5) ||
+		    !buf_is(s, t[n].len, 0) ||
+		    !buf_is(s + t[n].len, (size_t)(buf + sz - s) - t[n].len,
+			    0xa5)) {
+			LOG("memzero_dc(p%+d, %zu) failed", t[n].offs,
+			    t[n].len);
+			ret = -1;
+		}
+	}
+
+	free(buf);
+	return ret;
+}
+
+#ifdef CFG_CORE_DYN_PROTMEM
+/*
+ * protmem_clear_range() clears in CORE_MMU_PGDIR_SIZE chunks: clear a
+ * range of one chunk and two pages, and check that it reads zero while
+ * the page before and the page after it keep their content.
+ */
+static int self_test_protmem_clear(void)
+{
+	size_t clr_sz = CORE_MMU_PGDIR_SIZE + 2 * SMALL_PAGE_SIZE;
+	size_t sz = clr_sz + 2 * SMALL_PAGE_SIZE;
+	tee_mm_entry_t *mm = NULL;
+	uint8_t *va = NULL;
+	paddr_t pa = 0;
+	int ret = 0;
+
+	mm = phys_mem_ta_alloc(sz);
+	if (!mm) {
+		IMSG("No %zu bytes of TA memory, test skipped", sz);
+		return 0;
+	}
+	pa = tee_mm_get_smem(mm);
+	va = phys_to_virt(pa, MEM_AREA_SEC_RAM_OVERALL, sz);
+	if (!va) {
+		ret = -1;
+		goto out;
+	}
+	memtag_clear_mem(va, sz);
+
+	memset(va, 0xa5, sz);
+	protmem_clear_range(pa + SMALL_PAGE_SIZE, 0);
+	if (!buf_is(va, sz, 0xa5)) {
+		LOG("clear of 0 bytes changed the range");
+		ret = -1;
+	}
+
+	protmem_clear_range(pa + SMALL_PAGE_SIZE, clr_sz);
+	if (!buf_is(va, SMALL_PAGE_SIZE, 0xa5) ||
+	    !buf_is(va + SMALL_PAGE_SIZE, clr_sz, 0) ||
+	    !buf_is(va + SMALL_PAGE_SIZE + clr_sz, SMALL_PAGE_SIZE, 0xa5)) {
+		LOG("protmem_clear_range(%#"PRIxPA", %#zx) failed",
+		    pa + SMALL_PAGE_SIZE, clr_sz);
+		ret = -1;
+	}
+out:
+	tee_mm_free(mm);
+	return ret;
+}
+#else
+static int self_test_protmem_clear(void)
+{
+	return 0;
+}
+#endif
+
 #ifdef CFG_CORE_SANITIZE_KADDRESS
 
 static int self_test_asan(void)
@@ -709,6 +822,7 @@ TEE_Result core_self_tests(uint32_t nParamTypes __unused,
 	    self_test_sub_overflow() || self_test_mul_unsigned_overflow() ||
 	    self_test_division() || self_test_malloc() ||
 	    self_test_nex_malloc() || self_test_va2pa() ||
+	    self_test_memzero_dc() || self_test_protmem_clear() ||
 	    self_test_asan()) {
 		EMSG("some self_test_xxx failed! you should enable local LOG");
 		return TEE_ERROR_GENERIC;
