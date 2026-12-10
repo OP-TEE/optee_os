@@ -336,6 +336,8 @@ struct pas_arb_state {
 };
 
 struct pas_arb_store {
+	/* DIAG: name of the store, for the diagnostic log */
+	const char *name;
 	/* Read the version of the image and the one held by the device */
 	TEE_Result (*get_state)(const struct pas_mbn *hs, uint32_t pas_id,
 				struct pas_arb_state *state);
@@ -438,19 +440,45 @@ static TEE_Result sep_bank_advance(const struct pas_arb_state *state)
 }
 
 static const struct pas_arb_store hlos_store = {
+	.name = "shared counter",
 	.get_state = hlos_get_state,
 	.advance = hlos_advance,
 };
 
 static const struct pas_arb_store tme_store = {
+	.name = "TME",
 	.get_state = tme_get_state,
 	.advance = tme_advance,
 };
 
 static const struct pas_arb_store sep_bank_store = {
+	.name = "separate bank",
 	.get_state = sep_bank_get_state,
 	.advance = sep_bank_advance,
 };
+
+/*
+ * DIAG: temporary diagnostic, remove before committing. Logged with EMSG as
+ * the TA log level only shows errors by default.
+ */
+static void arb_diag(const char *tag, const struct pas_mbn *hs,
+		     uint32_t pas_id, const struct pas_arb_store *store,
+		     const struct pas_arb_state *state, TEE_Result res)
+{
+	enum pas_arb_fuse_bank bank = PIL_HLOS_FUSE_BANK;
+	uint32_t meta_sw_id = 0;
+	uint32_t pol_sw_id = 0;
+
+	(void)pas_meta_get_sw_id(hs, &meta_sw_id);
+	(void)pas_policy_expected_swid(pas_id, &pol_sw_id);
+	(void)pas_policy_expected_arb_bank(pas_id, &bank);
+
+	EMSG("DIAG PAS ARB %s: pas_id=%#"PRIx32" store=%s get_state=%#"PRIx32
+	     " meta_sw_id=%#"PRIx32" policy_sw_id=%#"PRIx32" bank=%d"
+	     " image=%#"PRIx32" dev=%#"PRIx32" valid=%d",
+	     tag, pas_id, store->name, res, meta_sw_id, pol_sw_id, (int)bank,
+	     state->image_ver, state->dev_ver, (int)state->valid);
+}
 
 /*
  * The store of the image: the fuse bank of its own if the policy gives it one
@@ -496,6 +524,7 @@ static TEE_Result check_anti_rollback(const struct pas_mbn *hs,
 		return res;
 
 	res = store->get_state(hs, pas_id, &state);
+	arb_diag("check", hs, pas_id, store, &state, res); /* DIAG */
 	if (res)
 		return res;
 
@@ -530,6 +559,7 @@ TEE_Result pas_sig_auth_commit_rollback(const struct pas_mbn *hs,
 		return res;
 
 	res = store->get_state(hs, pas_id, &state);
+	arb_diag("commit", hs, pas_id, store, &state, res); /* DIAG */
 	if (res)
 		return res;
 

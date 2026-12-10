@@ -7,11 +7,13 @@
 #include <drivers/qcom/qfprom/qfprom.h>
 #include <drivers/qcom/secboot/secboot.h>
 #include <drivers/qcom/tme/tme_intf.h>
+#include <inttypes.h>
 #include <kernel/pseudo_ta.h>
 #include <kernel/ts_manager.h>
 #include <pta_qcom_fuse.h>
 #include <string.h>
 #include <tee_api_types.h>
+#include <trace.h>
 
 #define TA_PAS_UUID { 0xcff7d191, 0x7ca0, 0x4784, \
 		{ 0xaf, 0x13, 0x48, 0x22, 0x3b, 0x9a, 0x4f, 0xbe} }
@@ -255,6 +257,11 @@ static TEE_Result get_arb_version(uint32_t param_types,
 	res = tme_get_arb_version_number(params[0].value.a, &oem_version,
 					 &qti_version, &oem_valid,
 					 &qti_valid);
+	/* DIAG: temporary, remove before committing */
+	EMSG("DIAG TME GET_ARB_VERSION: sw_id=%#"PRIx32" res=%#"PRIx32
+	     " oem=%u(valid=%u) qti=%u(valid=%u)",
+	     params[0].value.a, res, oem_version, oem_valid, qti_version,
+	     qti_valid);
 	if (res)
 		return res;
 
