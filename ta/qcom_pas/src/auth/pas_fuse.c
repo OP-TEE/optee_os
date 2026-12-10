@@ -230,3 +230,85 @@ TEE_Result pas_fuse_blow_pil_rollback_version(uint32_t version)
 
 	return res;
 }
+
+TEE_Result pas_fuse_get_arb_version(uint32_t sw_id, uint32_t *version,
+				    bool *valid)
+{
+	TEE_Param params[TEE_NUM_PARAMS] = { };
+	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t pt = 0;
+
+	params[0].value.a = sw_id;
+	pt = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INOUT,
+			     TEE_PARAM_TYPE_VALUE_OUTPUT, TEE_PARAM_TYPE_NONE,
+			     TEE_PARAM_TYPE_NONE);
+	res = fuse_pta_invoke(PTA_QCOM_FUSE_GET_ARB_VERSION, pt, params);
+	if (res) {
+		EMSG("PAS fuse: cannot read ARB version: %#"PRIx32, res);
+		return res;
+	}
+
+	*valid = params[1].value.a;
+	*version = *valid ? params[0].value.b : 0;
+
+	return TEE_SUCCESS;
+}
+
+TEE_Result pas_fuse_update_rollback_version(void)
+{
+	TEE_Param params[TEE_NUM_PARAMS] = { };
+	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t pt = 0;
+
+	pt = TEE_PARAM_TYPES(TEE_PARAM_TYPE_NONE, TEE_PARAM_TYPE_NONE,
+			     TEE_PARAM_TYPE_NONE, TEE_PARAM_TYPE_NONE);
+	res = fuse_pta_invoke(PTA_QCOM_FUSE_UPDATE_ROLLBACK_VERSION, pt,
+			      params);
+	if (res)
+		EMSG("PAS fuse: rollback version update failed: %#"PRIx32,
+		     res);
+
+	return res;
+}
+
+TEE_Result pas_fuse_get_image_arb_version(uint32_t sw_id, uint32_t *version,
+					  bool *valid)
+{
+	TEE_Param params[TEE_NUM_PARAMS] = { };
+	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t pt = 0;
+
+	params[0].value.a = sw_id;
+	pt = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INOUT,
+			     TEE_PARAM_TYPE_VALUE_OUTPUT, TEE_PARAM_TYPE_NONE,
+			     TEE_PARAM_TYPE_NONE);
+	res = fuse_pta_invoke(PTA_QCOM_FUSE_GET_IMAGE_ARB_VERSION, pt, params);
+	if (res) {
+		EMSG("PAS fuse: cannot read image ARB version: %#"PRIx32, res);
+		return res;
+	}
+
+	*valid = params[1].value.a;
+	*version = *valid ? params[0].value.b : 0;
+
+	return TEE_SUCCESS;
+}
+
+TEE_Result pas_fuse_blow_image_arb_version(uint32_t sw_id, uint32_t version)
+{
+	TEE_Param params[TEE_NUM_PARAMS] = { };
+	TEE_Result res = TEE_ERROR_GENERIC;
+	uint32_t pt = 0;
+
+	params[0].value.a = sw_id;
+	params[0].value.b = version;
+	pt = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INPUT, TEE_PARAM_TYPE_NONE,
+			     TEE_PARAM_TYPE_NONE, TEE_PARAM_TYPE_NONE);
+	res = fuse_pta_invoke(PTA_QCOM_FUSE_BLOW_IMAGE_ARB_VERSION, pt,
+			      params);
+	if (res)
+		EMSG("PAS fuse: image ARB version update failed: %#"PRIx32,
+		     res);
+
+	return res;
+}

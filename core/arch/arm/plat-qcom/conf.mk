@@ -56,10 +56,41 @@ ifeq ($(CFG_QCOM_RAMBLUR_PIMEM_V2)-$(CFG_QCOM_RAMBLUR_PIMEM_V3),y-y)
 $(error CFG_QCOM_RAMBLUR_PIMEM_V2 and CFG_QCOM_RAMBLUR_PIMEM_V3 are exclusive)
 endif
 
+# The fuse PTA reports the secure-boot state, which the secboot driver reads.
+# The secboot driver does not need the QFPROM driver.
+ifeq ($(CFG_QCOM_FUSE_PTA),y)
+$(call force,CFG_QCOM_SECBOOT,y)
+endif
+# CFG_QCOM_EL3_LSP_COMM talks to an EL3 SPMC LSP and reads the SP manifest.
+# CFG_CORE_EL3_SPMC sets CFG_CORE_FFA and CFG_DT, which it needs.
+$(eval $(call cfg-depends-all,CFG_QCOM_EL3_LSP_COMM,CFG_CORE_EL3_SPMC))
+
 ifeq ($(CFG_QCOM_PAS_AUTH),y)
 # Authentication flow needs larger temporary allocations.
 # Override any family/target defaults when PAS auth is enabled.
 CFG_PAS_TA_HEAP_SIZE := (1024 * 1024)
+endif
+
+# Image anti-rollback kept in TME is reached through the fuse PTA and talks
+# to TME over the TME interface.
+ifeq ($(CFG_QCOM_PAS_ARB_TME),y)
+ifneq ($(CFG_QCOM_TME_INTF),y)
+$(error CFG_QCOM_PAS_ARB_TME=y requires CFG_QCOM_TME_INTF=y)
+endif
+ifneq ($(CFG_QCOM_FUSE_PTA),y)
+$(error CFG_QCOM_PAS_ARB_TME=y requires CFG_QCOM_FUSE_PTA=y)
+endif
+endif
+
+# Image anti-rollback kept in fuse rows is read and programmed
+# through TME, and reached through the fuse PTA.
+ifeq ($(CFG_QCOM_PAS_ARB_SEP_BANK),y)
+ifneq ($(CFG_QCOM_TME_INTF),y)
+$(error CFG_QCOM_PAS_ARB_SEP_BANK=y requires CFG_QCOM_TME_INTF=y)
+endif
+ifneq ($(CFG_QCOM_FUSE_PTA),y)
+$(error CFG_QCOM_PAS_ARB_SEP_BANK=y requires CFG_QCOM_FUSE_PTA=y)
+endif
 endif
 
 # A target that embeds its DT names the DTS of its base board
