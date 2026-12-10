@@ -234,11 +234,95 @@ free_tl:
 	return ret;
 }
 
+/*
+ * Reserve the three pages below and the page above a translation block
+ * boundary in TEE RAM, so that a transfer list can be placed to end just
+ * before the boundary. Returns the boundary or 0.
+ */
+static paddr_t alloc_at_block_end(tee_mm_entry_t **mm)
+{
+	tee_mm_entry_t *probe = NULL;
+	paddr_t b = 0;
+	unsigned int n = 0;
+
+	probe = phys_mem_ta_alloc(SMALL_PAGE_SIZE);
+	if (!probe)
+		return 0;
+	b = ROUNDUP(tee_mm_get_smem(probe) + 3 * SMALL_PAGE_SIZE,
+		    CORE_MMU_PGDIR_SIZE);
+	tee_mm_free(probe);
+
+	for (n = 0; n < 16; n++, b += CORE_MMU_PGDIR_SIZE) {
+		*mm = phys_mem_alloc2(b - 3 * SMALL_PAGE_SIZE,
+				      4 * SMALL_PAGE_SIZE);
+		if (*mm)
+			return b;
+	}
+
+	return 0;
+}
+
+/*
+ * Create a list at @pa, then find it again with transfer_list_map() and
+ * unmap it, as the boot path does with the list from the previous boot
+ * stage.
+ */
+static TEE_Result transfer_list_map_test(paddr_t pa, size_t max_size,
+					 size_t data_size)
+{
+	struct transfer_list_header *tl = NULL;
+
+	tl = transfer_list_init(pa, max_size);
+	if (!tl)
+		return TEE_ERROR_GENERIC;
+	if (data_size &&
+	    !transfer_list_add(tl, TEST_TE1_ID, data_size, NULL)) {
+		transfer_list_unmap_nosync(tl);
+		return TEE_ERROR_GENERIC;
+	}
+	transfer_list_unmap_sync(tl);
+
+	tl = transfer_list_map(pa);
+	if (!tl)
+		return TEE_ERROR_GENERIC;
+	transfer_list_unmap_nosync(tl);
+
+	return TEE_SUCCESS;
+}
+
+/*
+ * Lists that end less than a page before a translation block boundary:
+ * a page mapped from their start, or their size rounded up to pages,
+ * reaches into the next block while the list itself does not.
+ */
+static TEE_Result transfer_list_map_tests(void)
+{
+	TEE_Result ret = TEE_SUCCESS;
+	tee_mm_entry_t *mm = NULL;
+	paddr_t b = 0;
+
+	b = alloc_at_block_end(&mm);
+	if (!b) {
+		EMSG("No free pages at a translation block boundary");
+		return TEE_ERROR_OUT_OF_MEMORY;
+	}
+
+	ret = transfer_list_map_test(b - SMALL_PAGE_SIZE / 2,
+				     TEST_TL_MAX_SIZE, 0);
+	if (!ret)
+		ret = transfer_list_map_test(b - 5 * SMALL_PAGE_SIZE / 2,
+					     2 * SMALL_PAGE_SIZE + 1024,
+					     SMALL_PAGE_SIZE);
+
+	tee_mm_free(mm);
+	return ret;
+}
+
 /* Exported entrypoint for transfer_list tests */
 TEE_Result core_transfer_list_tests(uint32_t nParamTypes __unused,
 				    TEE_Param pParams[TEE_NUM_PARAMS] __unused)
 {
-	if (transfer_list_tests())
+	if (transfer_list_tests() || transfer_list_map_tests())
 		return TEE_ERROR_GENERIC;
 
 	return TEE_SUCCESS;
