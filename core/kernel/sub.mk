@@ -24,6 +24,7 @@ srcs-y += tee_time.c
 srcs-$(CFG_SECURE_TIME_SOURCE_REE) += tee_time_ree.c
 srcs-y += otp_stubs.c
 srcs-y += tee_misc.c
+srcs-$(CFG_UNWIND) += unwind.c
 srcs-y += tee_ta_manager.c
 srcs-y += ts_manager.c
 srcs-y += scattered_array.c
@@ -63,6 +64,8 @@ ifeq ($(CFG_SYSCALL_FTRACE),y)
 # common APIs that are needed for ftrace framework to trace syscalls.
 # So profiling this file could create an incorrect cyclic behaviour.
 cflags-remove-spin_lock_debug.c-$(CFG_TEE_CORE_DEBUG) += -pg
+# Tracing the stack unwinding corrupts the stack trace, as in abort.c.
+cflags-remove-unwind.c-$(CFG_UNWIND) += -pg
 endif
 srcs-y += nv_counter.c
 srcs-$(CFG_CALLOUT) += callout.c

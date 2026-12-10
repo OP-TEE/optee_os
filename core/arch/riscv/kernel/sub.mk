@@ -15,7 +15,6 @@ srcs-y += thread_rv.S
 srcs-y += thread_arch.c
 srcs-y += arch_scall_rv.S
 srcs-y += arch_scall.c
-srcs-$(CFG_UNWIND) += unwind_rv.c
 srcs-$(CFG_SEMIHOSTING) += semihosting_rv.S
 srcs-y += thread_optee_abi.c
 srcs-y += thread_optee_abi_rv.S
@@ -31,7 +30,4 @@ cflags-remove-thread_arch.c-y += -pg
 # Tracing abort dump files corrupts the stack trace. So exclude them
 # from profiling.
 cflags-remove-abort.c-y += -pg
-ifeq ($(CFG_UNWIND),y)
-cflags-remove-unwind_rv.c-y += -pg
-endif
 endif
