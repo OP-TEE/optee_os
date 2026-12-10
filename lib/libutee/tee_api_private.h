@@ -8,6 +8,9 @@
 #include <tee_api_types.h>
 #include <utee_types.h>
 
+/* True while the TA has masked panics with TEE_MaskPanics() */
+extern bool __utee_panics_masked;
+
 /* The caller must check that the API permits returning in this state. */
 TEE_Result __utee_maskable_panic(TEE_Result panic_code,
 				 TEE_Result masked_result);
