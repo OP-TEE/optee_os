@@ -20,8 +20,11 @@
 
 /* System API - Misc */
 
-/* The TA manager serializes entry into a user TA instance. */
-static bool panics_masked;
+/*
+ * The TA manager serializes entry into a user TA instance. Also read for
+ * the gpd.tee.maskState property.
+ */
+bool __utee_panics_masked;
 
 void TEE_Panic(TEE_Result panicCode)
 {
@@ -33,14 +36,14 @@ void TEE_Panic(TEE_Result panicCode)
 
 TEE_Result TEE_MaskPanics(bool mask)
 {
-	panics_masked = mask;
+	__utee_panics_masked = mask;
 	return TEE_SUCCESS;
 }
 
 TEE_Result __utee_maskable_panic(TEE_Result panic_code,
 				 TEE_Result masked_result)
 {
-	if (panics_masked)
+	if (__utee_panics_masked)
 		return masked_result;
 
 	TEE_Panic(panic_code);
