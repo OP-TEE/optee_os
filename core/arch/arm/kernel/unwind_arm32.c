@@ -37,8 +37,6 @@
 #include <trace.h>
 #include <unw/unwind.h>
 
-#include "unwind_private.h"
-
 /* The register names */
 #define	FP	11
 #define	SP	13
