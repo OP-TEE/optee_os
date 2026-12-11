@@ -295,10 +295,8 @@ void boot_init_primary_late(unsigned long fdt,
 
 void __weak boot_init_primary_runtime(void)
 {
-	size_t pos = get_core_pos();
-
 	/* The primary CPU is always indexed by 0 */
-	assert(pos == 0);
+	assert(get_core_pos() == 0);
 
 	thread_init_primary();
 	IMSG("OP-TEE version: %s", core_v_str);
@@ -336,10 +334,8 @@ void __weak boot_init_primary_final(void)
 
 static void init_secondary_helper(void)
 {
-	size_t pos = get_core_pos();
-
 	IMSG("Secondary CPU%zu (hart%"PRIu32") initializing",
-	     pos, thread_get_hartid());
+	     get_core_pos(), thread_get_hartid());
 
 	/*
 	 * Mask asynchronous exceptions before switch to the thread vector
@@ -355,7 +351,7 @@ static void init_secondary_helper(void)
 	sbi_mpxy_init();
 
 	IMSG("Secondary CPU%zu (hart%"PRIu32") initialized",
-	     pos, thread_get_hartid());
+	     get_core_pos(), thread_get_hartid());
 }
 
 void boot_init_secondary(unsigned long nsec_entry __unused)
