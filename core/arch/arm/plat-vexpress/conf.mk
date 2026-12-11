@@ -196,6 +196,18 @@ CFG_DT_DRIVER_EMBEDDED_TEST ?= y
 ifeq ($(CFG_DT_DRIVER_EMBEDDED_TEST),y)
 $(call force,CFG_EMBED_DTB_SOURCE_FILE,embedded_dtb_test.dts,Mandated for DT tests)
 endif
+
+# CFG_QEMU_SPI_NOR drives the secure SPI-NOR flash of QEMU run with
+# "-machine virt,secure=on,secure-spi=on": a PL022 with a 32 MiB flash whose
+# content can be kept in a "-drive if=mtd,index=0" image. With the SPI-NOR
+# self tests, its last 128 KiB is the "spi-nor-test" partition.
+CFG_QEMU_SPI_NOR ?= n
+ifeq ($(CFG_QEMU_SPI_NOR),y)
+$(call force,CFG_PL022,y)
+$(call force,CFG_PL061,y)
+$(call force,CFG_DRIVERS_SPI_MEM,y)
+$(call force,CFG_DRIVERS_SPI_NOR,y)
+endif
 endif
 
 CFG_PKCS11_TA ?= y
