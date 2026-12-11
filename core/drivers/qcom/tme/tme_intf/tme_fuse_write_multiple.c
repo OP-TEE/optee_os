@@ -24,11 +24,13 @@
 
 #include <drivers/qcom/tme/tme_intf.h>
 #include <drivers/qcom/tme/tme_intf_defs.h>
+#include <inttypes.h> /* TEMP debug, remove */
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 #include <tee_api_defines.h>
 #include <tee_api_types.h>
+#include <trace.h> /* TEMP debug, remove */
 
 #include "tme_message.h"
 #include "tme_tags.h"
@@ -85,6 +87,8 @@ TEE_Result tme_fuse_write_multiple(struct tme_fuse *fuse_array,
 	 * address/error detail and is dropped here - surface it through a wider
 	 * signature if it is ever needed for diagnostics.
 	 */
+	IMSG("TMPDBG: tme write rsp: status %#"PRIx32" addr_err %#"PRIx32
+	     " len %zu", rsp.status, rsp.addr_err, response_len); /* TEMP, remove */
 	*qfprom_api_status = rsp.status;
 
 	return (rsp.status == TME_QFPROM_NO_ERR) ? TEE_SUCCESS :

@@ -28,8 +28,11 @@ TEE_Result provision_check_perm(const struct provision_backend *be,
 		return TEE_SUCCESS;
 
 	mask = pol->perm_mask(entry->region);
-	if (!mask)
+	if (!mask) {
+		IMSG("TMPDBG: perm check 0x%08"PRIx32": region %"PRIu32
+		     " has no mask", entry->addr, (uint32_t)entry->region); /* TEMP, remove */
 		return TEE_SUCCESS;
+	}
 
 	res = be->read_perm(&read_disable, &write_disable);
 	if (res != TEE_SUCCESS) {
@@ -45,6 +48,8 @@ TEE_Result provision_check_perm(const struct provision_backend *be,
 		return TEE_ERROR_SECURITY;
 	}
 
+	IMSG("TMPDBG: perm check 0x%08"PRIx32": read_off %d write_off %d",
+	     entry->addr, read_off, write_off); /* TEMP, remove */
 	*locked = read_off;
 	return TEE_SUCCESS;
 }
@@ -70,6 +75,8 @@ TEE_Result provision_blow_category(const struct provision_backend *be,
 		    (entry->lsb_val == 0 && entry->msb_val == 0))
 			continue;
 
+		IMSG("TMPDBG: blow cat %d: entry %"PRIu32" addr 0x%08"PRIx32,
+		     (int)category, i, entry->addr); /* TEMP, remove */
 		res = provision_check_perm(be, pol, entry, &locked);
 		if (res != TEE_SUCCESS)
 			goto out;
@@ -80,6 +87,8 @@ TEE_Result provision_blow_category(const struct provision_backend *be,
 		}
 
 		res = pol->row_has_fec(be, entry, &has_fec);
+		IMSG("TMPDBG: blow addr 0x%08"PRIx32": has_fec %d res %#"PRIx32,
+		     entry->addr, has_fec, res); /* TEMP, remove */
 		if (res != TEE_SUCCESS) {
 			EMSG("Failed to check FEC for addr 0x%08"PRIx32
 			     ": error=%#"PRIx32, entry->addr, res);
@@ -104,7 +113,11 @@ TEE_Result provision_blow_category(const struct provision_backend *be,
 
 		pol->row_value(entry, has_fec, fuse_data);
 
+		IMSG("TMPDBG: blow addr 0x%08"PRIx32": writing row",
+		     entry->addr); /* TEMP, remove */
 		res = be->write_row(entry->addr, fuse_data);
+		IMSG("TMPDBG: blow addr 0x%08"PRIx32": write res %#"PRIx32,
+		     entry->addr, res); /* TEMP, remove */
 		if (res != TEE_SUCCESS) {
 			EMSG("Failed to write fuse at 0x%08"PRIx32
 			     ": error=%#"PRIx32, entry->addr, res);
@@ -132,7 +145,10 @@ TEE_Result provision_run(const struct provision_backend *be,
 	bool any_blown = false;
 	size_t n = 0;
 
+	IMSG("TMPDBG: run: %"PRIu32" entries, %zu passes", count,
+	     pol->num_passes); /* TEMP, remove */
 	res = be->begin();
+	IMSG("TMPDBG: run: backend begin res %#"PRIx32, res); /* TEMP, remove */
 	if (res != TEE_SUCCESS) {
 		EMSG("Failed to initialize the fuse backend: 0x%"PRIx32, res);
 		return res;
@@ -141,8 +157,12 @@ TEE_Result provision_run(const struct provision_backend *be,
 	for (n = 0; n < pol->num_passes; n++) {
 		const struct provision_pass *pass = &pol->passes[n];
 
+		IMSG("TMPDBG: run: pass %zu category %d start", n,
+		     (int)pass->category); /* TEMP, remove */
 		res = pass->fn(be, pol, pass->category, entries, count,
 			       &any_blown);
+		IMSG("TMPDBG: run: pass %zu res %#"PRIx32" blown=%d", n, res,
+		     any_blown); /* TEMP, remove */
 		if (res != TEE_SUCCESS)
 			break;
 	}
@@ -150,6 +170,7 @@ TEE_Result provision_run(const struct provision_backend *be,
 	if (fuses_blown)
 		*fuses_blown = any_blown;
 	cleanup_res = be->end();
+	IMSG("TMPDBG: run: backend end res %#"PRIx32, cleanup_res); /* TEMP, remove */
 	return res != TEE_SUCCESS ? res : cleanup_res;
 }
 

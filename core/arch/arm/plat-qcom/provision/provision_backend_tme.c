@@ -30,6 +30,8 @@ static TEE_Result tme_backend_read_row(uint32_t addr, uint32_t *data)
 	TEE_Result res = TEE_ERROR_GENERIC;
 
 	res = tme_fuse_read(TME_QFPROM_ADDR_SPACE_CORR, addr, data, &status);
+	IMSG("TMPDBG: tme read row 0x%"PRIx32" res %#"PRIx32" status %#"PRIx32,
+	     addr, res, status); /* TEMP, remove */
 	if (res != TEE_SUCCESS) {
 		EMSG("Fuse read of row 0x%"PRIx32" failed: %#"PRIx32,
 		     addr, res);
@@ -56,6 +58,8 @@ static TEE_Result tme_backend_write_row(uint32_t addr, uint32_t *data)
 
 	res = tme_fuse_write_multiple(&row, 1, &status);
 	memzero_explicit(&row, sizeof(row));
+	IMSG("TMPDBG: tme write row 0x%"PRIx32" res %#"PRIx32" status %#"PRIx32,
+	     addr, res, status); /* TEMP, remove */
 	if (res != TEE_SUCCESS) {
 		EMSG("Fuse write of row 0x%"PRIx32" failed: %#"PRIx32,
 		     addr, res);

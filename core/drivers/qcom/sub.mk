@@ -17,6 +17,7 @@ subdirs-$(CFG_QCOM_TME_INTF) += tme
 subdirs-$(CFG_QCOM_QFPROM) += qfprom
 subdirs-$(CFG_QCOM_SECBOOT) += secboot
 # The FEC calculation alone, for targets without the memory mapped driver
+# (the driver builds it itself)
 # ToDo make this change come irrespective of the backend and dependent on
 # target config, if that target has this feature then do else skip.
 ifneq ($(CFG_QCOM_QFPROM),y)

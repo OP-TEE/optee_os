@@ -258,21 +258,31 @@ TEE_Result provision_execute_v3(const struct provision_backend *be,
 	if (fuses_blown)
 		*fuses_blown = false;
 
+	IMSG("TMPDBG: execute_v3: len %zu", len); /* TEMP, remove */
 	res = sec_elf_v3_parse(data, len, &entries, &count);
-	if (res == TEE_ERROR_ITEM_NOT_FOUND)
+	IMSG("TMPDBG: execute_v3: parse res %#"PRIx32" count %"PRIu32,
+	     res, count); /* TEMP, remove */
+	if (res == TEE_ERROR_ITEM_NOT_FOUND) {
+		IMSG("TMPDBG: execute_v3: nothing to provision"); /* TEMP, remove */
 		return TEE_SUCCESS;
+	}
 	if (res != TEE_SUCCESS)
 		return res;
 
 	if (be->is_write_locked) {
 		res = be->is_write_locked(&locked);
+		IMSG("TMPDBG: execute_v3: write-lock check res %#"PRIx32
+		     " locked %d", res, locked); /* TEMP, remove */
 		if (res != TEE_SUCCESS)
 			return res;
 		if (locked) {
 			IMSG("Fuse provisioning already locked");
 			return TEE_SUCCESS;
 		}
+	} else {
+		IMSG("TMPDBG: execute_v3: no write-lock check"); /* TEMP, remove */
 	}
+	IMSG("TMPDBG: execute_v3: running passes"); /* TEMP, remove */
 
 	return provision_run(be, &sec_elf_v3_policy, entries, count,
 			     fuses_blown);

@@ -50,14 +50,23 @@ TEE_Result sec_elf_v3_parse(const uint8_t *data, size_t len,
 	*entries = NULL;
 	*count = 0;
 
+	IMSG("TMPDBG: v3 parse: len %zu", len); /* TEMP, remove */
+
 	/* The buffer holds arbitrary data when there is no image */
-	if (len < 2 * sizeof(uint32_t))
+	if (len < 2 * sizeof(uint32_t)) {
+		IMSG("TMPDBG: v3 parse: buffer too short for a magic"); /* TEMP, remove */
 		return TEE_ERROR_ITEM_NOT_FOUND;
+	}
 	memcpy(&hdr, data, MIN(len, sizeof(hdr)));
+	IMSG("TMPDBG: v3 parse: magic %#"PRIx32"/%#"PRIx32" (want %#"PRIx32
+	     "/%#"PRIx32")", hdr.magic1, hdr.magic2,
+	     (uint32_t)SECDAT_V3_MAGIC1, (uint32_t)SECDAT_V3_MAGIC2); /* TEMP, remove */
 	if (hdr.magic1 != SECDAT_V3_MAGIC1 || hdr.magic2 != SECDAT_V3_MAGIC2) {
+		IMSG("TMPDBG: v3 parse: secdata NOT present"); /* TEMP, remove */
 		DMSG("No fuse provisioning image present");
 		return TEE_ERROR_ITEM_NOT_FOUND;
 	}
+	IMSG("TMPDBG: v3 parse: secdata present"); /* TEMP, remove */
 
 	if (len < sizeof(hdr)) {
 		EMSG("Fuse data too small: %zu bytes", len);
@@ -86,6 +95,8 @@ TEE_Result sec_elf_v3_parse(const uint8_t *data, size_t len,
 		}
 	}
 
+	IMSG("TMPDBG: v3 parse: revision %#"PRIx32" entries %"PRIu32" ok",
+	     hdr.revision, hdr.num_entries); /* TEMP, remove */
 	*count = hdr.num_entries;
 	return TEE_SUCCESS;
 }
