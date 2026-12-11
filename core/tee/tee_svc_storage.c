@@ -22,6 +22,7 @@
 #include <tee/tee_svc_cryp.h>
 #include <tee/tee_svc_storage.h>
 #include <trace.h>
+#include <utee_defines.h>
 
 /* Header of GP formated secure storage files */
 struct tee_svc_storage_head {
@@ -171,11 +172,6 @@ TEE_Result syscall_storage_obj_open(unsigned long storage_id, void *object_id,
 				    size_t object_id_len, unsigned long flags,
 				    uint32_t *obj)
 {
-	const unsigned long valid_flags = TEE_DATA_FLAG_ACCESS_READ |
-					  TEE_DATA_FLAG_ACCESS_WRITE |
-					  TEE_DATA_FLAG_ACCESS_WRITE_META |
-					  TEE_DATA_FLAG_SHARE_READ |
-					  TEE_DATA_FLAG_SHARE_WRITE;
 	const struct tee_file_operations *fops =
 			tee_svc_storage_file_ops(storage_id);
 	struct ts_session *sess = ts_get_current_session();
@@ -185,7 +181,7 @@ TEE_Result syscall_storage_obj_open(unsigned long storage_id, void *object_id,
 	struct tee_obj *o = NULL;
 	void *oid_bbuf = NULL;
 
-	if (flags & ~valid_flags)
+	if (flags & ~UTEE_STORAGE_OBJ_OPEN_FLAGS)
 		return TEE_ERROR_BAD_PARAMETERS;
 
 	if (!fops) {
