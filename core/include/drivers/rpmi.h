@@ -1,15 +1,20 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 /*
- * Copyright 2025 NXP
+ * Copyright 2025-2026 NXP
  */
 
-#ifndef __RPMI_H
-#define __RPMI_H
+#ifndef __DRIVERS_RPMI_H
+#define __DRIVERS_RPMI_H
 
 #ifndef __ASSEMBLER__
 
 #include <compiler.h>
 #include <stdint.h>
+#include <util.h>
+
+/* Version of the RPMI specification or of an RPMI service group */
+#define RPMI_VERSION(major, minor) \
+	(SHIFT_U32((major), 16) | ((minor) & GENMASK_32(15, 0)))
 
 /* RPMI error codes */
 enum rpmi_error_codes {
@@ -124,4 +129,4 @@ enum rpmi_servicegroup_id {
 };
 
 #endif /*__ASSEMBLER__*/
-#endif /*__RPMI_H*/
+#endif /*__DRIVERS_RPMI_H*/
