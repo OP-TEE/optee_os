@@ -247,6 +247,14 @@ TEE_Result ldelf_syscall_open_bin(const TEE_UUID *uuid, size_t uuid_size,
 		goto err;
 	}
 
+	if (is_user_ta_ctx(sess->ctx)) {
+		struct user_ta_ctx *utc = to_user_ta_ctx(sess->ctx);
+
+		if (utc->ta_ctx.is_initializing && !utc->main_bin_handle &&
+		    !memcmp(bb_uuid, &sess->ctx->uuid, sizeof(*bb_uuid)))
+			utc->main_bin_handle = (uint32_t)h + 1;
+	}
+
 	return TEE_SUCCESS;
 
 err_oom:
@@ -263,6 +271,7 @@ TEE_Result ldelf_syscall_close_bin(unsigned long handle)
 	struct user_mode_ctx *uctx = to_user_mode_ctx(sess->ctx);
 	struct system_ctx *sys_ctx = sess->user_ctx;
 	struct bin_handle *binh = NULL;
+	struct user_ta_ctx *utc = NULL;
 
 	if (!sys_ctx)
 		return TEE_ERROR_BAD_PARAMETERS;
@@ -271,11 +280,37 @@ TEE_Result ldelf_syscall_close_bin(unsigned long handle)
 	if (!binh)
 		return TEE_ERROR_BAD_PARAMETERS;
 
+	if (is_user_ta_ctx(sess->ctx)) {
+		utc = to_user_ta_ctx(sess->ctx);
+		if (utc->ta_ctx.is_initializing &&
+		    utc->main_bin_handle == handle + 1)
+			utc->main_bin_handle = UINT32_MAX;
+		else
+			utc = NULL;
+	}
+
 	if (binh->offs_bytes < binh->size_bytes) {
 		res = binh->op->read(binh->h, NULL, NULL,
 				     binh->size_bytes - binh->offs_bytes);
 		if (res)
 			binh->read_failed = true;
+	}
+
+	if (!res && !binh->read_failed && utc &&
+	    binh->op->get_version) {
+		uint32_t version = 0;
+
+		res = binh->op->get_version(binh->h, &version);
+		if (res == TEE_ERROR_NOT_SUPPORTED) {
+			DMSG("Main TA has no authenticated SVN");
+			res = TEE_SUCCESS;
+		} else if (res) {
+			EMSG("Unable to get authenticated TA SVN: %#"PRIx32,
+			     res);
+		} else {
+			utc->ta_version = version;
+			utc->ta_version_valid = true;
+		}
 	}
 
 	/* Binary fully consumed: promote or drop this load's slices. */
