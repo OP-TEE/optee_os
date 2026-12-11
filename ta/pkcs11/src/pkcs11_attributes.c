@@ -153,7 +153,7 @@ check_mechanism_against_processing(struct pkcs11_session *session,
 /*
  * Object default boolean attributes as per PKCS#11
  */
-static uint8_t *pkcs11_object_default_boolprop(uint32_t attribute)
+static const uint8_t *pkcs11_object_default_boolprop(uint32_t attribute)
 {
 	static const uint8_t bool_true = 1;
 	static const uint8_t bool_false;
@@ -163,13 +163,13 @@ static uint8_t *pkcs11_object_default_boolprop(uint32_t attribute)
 	case PKCS11_CKA_MODIFIABLE:
 	case PKCS11_CKA_COPYABLE:
 	case PKCS11_CKA_DESTROYABLE:
-		return (uint8_t *)&bool_true;
+		return &bool_true;
 	case PKCS11_CKA_TOKEN:
 	case PKCS11_CKA_PRIVATE:
 	case PKCS11_CKA_WRAP_WITH_TRUSTED:
 	case PKCS11_CKA_ALWAYS_AUTHENTICATE:
 	case PKCS11_CKA_SENSITIVE:
-		return (uint8_t *)&bool_false;
+		return &bool_false;
 	/* Token specific default value */
 	case PKCS11_CKA_SIGN:
 	case PKCS11_CKA_VERIFY:
@@ -182,7 +182,7 @@ static uint8_t *pkcs11_object_default_boolprop(uint32_t attribute)
 	case PKCS11_CKA_UNWRAP:
 	case PKCS11_CKA_EXTRACTABLE:
 	case PKCS11_CKA_TRUSTED:
-		return (uint8_t *)&bool_false;
+		return &bool_false;
 	default:
 		DMSG("No default for boolprop attribute %#"PRIx32, attribute);
 		return NULL;
@@ -201,7 +201,7 @@ static enum pkcs11_rc pkcs11_import_object_boolprop(struct obj_attrs **out,
 	enum pkcs11_rc rc = PKCS11_CKR_OK;
 	uint8_t bbool = 0;
 	uint32_t size = sizeof(uint8_t);
-	void *attr = NULL;
+	const void *attr = NULL;
 
 	rc = get_attribute(templ, attribute, &bbool, &size);
 	if (rc) {

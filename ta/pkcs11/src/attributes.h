@@ -85,7 +85,7 @@ enum pkcs11_rc init_attributes_head(struct obj_attrs **head);
  * Return PKCS11_CKR_OK on success or a PKCS11 return code.
  */
 enum pkcs11_rc add_attribute(struct obj_attrs **head, uint32_t attribute,
-			     void *data, size_t size);
+			     const void *data, size_t size);
 
 /*
  * Update serialized attributes to remove an empty entry. Can relocate the
