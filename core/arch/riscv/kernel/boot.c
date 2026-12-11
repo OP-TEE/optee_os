@@ -295,8 +295,10 @@ void boot_init_primary_late(unsigned long fdt,
 
 void __weak boot_init_primary_runtime(void)
 {
+	size_t pos __maybe_unused = get_core_pos();
+
 	/* The primary CPU is always indexed by 0 */
-	assert(get_core_pos() == 0);
+	assert(pos == 0);
 
 	thread_init_primary();
 	IMSG("OP-TEE version: %s", core_v_str);
