@@ -71,10 +71,29 @@ struct provision_policy {
 	/* Value to program for @entry */
 	void (*row_value)(const struct fuse_entry *entry, bool has_fec,
 			  uint32_t data[2]);
+	/*
+	 * Bits of the permission rows that guard @region, 0 if the region is
+	 * not checked. Optional.
+	 */
+	uint64_t (*perm_mask)(uint32_t region);
 	/* Steps in the order they are run */
 	const struct provision_pass *passes;
 	size_t num_passes;
 };
+
+/*
+ * Check the read and write permission fuses of the region of @entry before
+ * its rows are accessed. Both are expected to be disabled together:
+ * - both disabled: @locked is set, the region is already provisioned and its
+ *   rows must neither be read nor written
+ * - both enabled: @locked is cleared, the region can be programmed
+ * - only one disabled: TEE_ERROR_SECURITY
+ * A region without permission bits, or a backend that cannot read the
+ * permission rows, is not checked.
+ */
+TEE_Result provision_check_perm(const struct provision_backend *be,
+				const struct provision_policy *pol,
+				const struct fuse_entry *entry, bool *locked);
 
 /* Program the BLOW entries of @category, one row at a time */
 TEE_Result provision_blow_category(const struct provision_backend *be,

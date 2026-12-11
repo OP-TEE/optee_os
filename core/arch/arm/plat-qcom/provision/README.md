@@ -38,6 +38,10 @@ It reads the corrected view of a row only.
 - Programming stops at the first failure; the window is cleared on every
   exit, and with the `tme` backend also right after it was copied.
 - Only row addresses are logged, never fuse values.
+- With the flat format, the read and write disable fuses of a region are
+  checked before its rows are read or programmed, when the target provides
+  them (see `target_config.h`): both disabled means the region is already
+  provisioned and is skipped, only one disabled is an error.
 - Reading is done in the corrected space. Row skip rules and FEC handling
   differ between the two formats and are not shared on purpose.
 

@@ -31,6 +31,13 @@ struct provision_backend {
 	 * fuses. NULL if the target cannot tell.
 	 */
 	TEE_Result (*is_write_locked)(bool *locked);
+	/*
+	 * Read the read-disable and the write-disable permission rows, each as
+	 * a 64-bit value with the first word in the low half. NULL if the
+	 * target cannot tell, in which case no region is checked.
+	 */
+	TEE_Result (*read_perm)(uint64_t *read_disable,
+				uint64_t *write_disable);
 };
 
 extern const struct provision_backend provision_backend_qfprom;

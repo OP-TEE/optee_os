@@ -12,6 +12,43 @@
 
 #include "provision.h"
 
+TEE_Result provision_check_perm(const struct provision_backend *be,
+				const struct provision_policy *pol,
+				const struct fuse_entry *entry, bool *locked)
+{
+	uint64_t write_disable = 0;
+	uint64_t read_disable = 0;
+	TEE_Result res = TEE_SUCCESS;
+	uint64_t mask = 0;
+	bool read_off = false;
+	bool write_off = false;
+
+	*locked = false;
+	if (!pol->perm_mask || !be->read_perm)
+		return TEE_SUCCESS;
+
+	mask = pol->perm_mask(entry->region);
+	if (!mask)
+		return TEE_SUCCESS;
+
+	res = be->read_perm(&read_disable, &write_disable);
+	if (res != TEE_SUCCESS) {
+		EMSG("Failed to read the permission fuses: %#"PRIx32, res);
+		return res;
+	}
+
+	read_off = read_disable & mask;
+	write_off = write_disable & mask;
+	if (read_off != write_off) {
+		EMSG("Read and write permissions do not match for 0x%08"PRIx32,
+		     entry->addr);
+		return TEE_ERROR_SECURITY;
+	}
+
+	*locked = read_off;
+	return TEE_SUCCESS;
+}
+
 TEE_Result provision_blow_category(const struct provision_backend *be,
 				   const struct provision_policy *pol,
 				   enum provision_category category,
@@ -22,6 +59,7 @@ TEE_Result provision_blow_category(const struct provision_backend *be,
 	uint32_t current_data[2] = {0};
 	uint32_t fuse_data[2] = {0};
 	bool has_fec = false;
+	bool locked = false;
 	uint32_t i = 0;
 
 	for (i = 0; i < count; i++) {
@@ -31,6 +69,15 @@ TEE_Result provision_blow_category(const struct provision_backend *be,
 		    entry->operation != PROVISION_OP_BLOW ||
 		    (entry->lsb_val == 0 && entry->msb_val == 0))
 			continue;
+
+		res = provision_check_perm(be, pol, entry, &locked);
+		if (res != TEE_SUCCESS)
+			goto out;
+		if (locked) {
+			IMSG("Fuse at 0x%08"PRIx32" is locked, skipping",
+			     entry->addr);
+			continue;
+		}
 
 		res = pol->row_has_fec(be, entry, &has_fec);
 		if (res != TEE_SUCCESS) {

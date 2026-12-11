@@ -5,6 +5,7 @@
 
 #include <drivers/qcom/tme/tme_intf.h>
 #include <drivers/qcom/tme/tme_intf_defs.h>
+#include <platform_config.h>
 #include <string_ext.h>
 #include <trace.h>
 
@@ -85,6 +86,27 @@ static TEE_Result tme_backend_is_write_locked(bool *locked)
 }
 #endif
 
+#if defined(PROVISION_READ_PERM_ADDR) && defined(PROVISION_WRITE_PERM_ADDR)
+static TEE_Result tme_backend_read_perm(uint64_t *read_disable,
+					uint64_t *write_disable)
+{
+	uint32_t data[TME_QFPROM_FUSE_DATA_WORDS] = { 0 };
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	res = tme_backend_read_row(PROVISION_READ_PERM_ADDR, data);
+	if (res != TEE_SUCCESS)
+		return res;
+	*read_disable = data[0] | (uint64_t)data[1] << 32;
+
+	res = tme_backend_read_row(PROVISION_WRITE_PERM_ADDR, data);
+	if (res != TEE_SUCCESS)
+		return res;
+	*write_disable = data[0] | (uint64_t)data[1] << 32;
+
+	return TEE_SUCCESS;
+}
+#endif
+
 /*
  * The write-lock check is only available when the platform describes the
  * write permission row. Without it the engine skips the check.
@@ -96,5 +118,8 @@ const struct provision_backend provision_backend_tme = {
 	.write_row = tme_backend_write_row,
 #ifdef PROVISION_WRITE_PERM_ADDR
 	.is_write_locked = tme_backend_is_write_locked,
+#endif
+#if defined(PROVISION_READ_PERM_ADDR) && defined(PROVISION_WRITE_PERM_ADDR)
+	.read_perm = tme_backend_read_perm,
 #endif
 };

@@ -105,9 +105,16 @@
 #define TCSR_BOOT_MISC_DETECT		UL(0x1FD9000)
 
 /*
- * Still to be provided for this target, their values are not known:
+ * Still to be provided for this target, their values are not known. Without
+ * them the corresponding check is not done:
  * - PROVISION_WRITE_PERM_ADDR and PROVISION_WRITE_PERM_MASK, to refuse
- *   programming once the write permission fuses are set (optional)
+ *   programming once the write permission fuses are set
+ * - PROVISION_READ_PERM_ADDR and PROVISION_WRITE_PERM_ADDR, the rows holding
+ *   the read and write disable fuses of the regions
+ * - PROVISION_V3_PERM_MASKS, the bits of those rows that guard each region,
+ *   as { SECDAT_V3_REGION_xxx, mask } pairs. A region listed there is only
+ *   read and programmed while neither of its fuses is disabled, it is
+ *   skipped when both are, and programming fails when only one is.
  */
 #endif /* CFG_QCOM_QFPROM_FUSEPROV */
 

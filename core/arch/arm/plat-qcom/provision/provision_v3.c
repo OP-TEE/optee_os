@@ -6,6 +6,7 @@
 #include <crypto/crypto.h>
 #include <drivers/qcom/qfprom/qfprom.h>
 #include <inttypes.h>
+#include <platform_config.h>
 #include <string.h>
 #include <string_ext.h>
 #include <trace.h>
@@ -52,6 +53,33 @@ static enum provision_category v3_category(uint32_t region)
 	default:
 		return PROV_CAT_GENERAL;
 	}
+}
+
+/*
+ * The target lists the permission bits of its regions in
+ * PROVISION_V3_PERM_MASKS, as { SECDAT_V3_REGION_xxx, mask } pairs. The mask
+ * applies to the 64-bit permission rows, the first word being the low half.
+ */
+#ifdef PROVISION_V3_PERM_MASKS
+#if !defined(PROVISION_READ_PERM_ADDR) || !defined(PROVISION_WRITE_PERM_ADDR)
+#error "PROVISION_V3_PERM_MASKS needs the permission row addresses"
+#endif
+#endif
+
+static uint64_t v3_perm_mask(uint32_t region __maybe_unused)
+{
+#ifdef PROVISION_V3_PERM_MASKS
+	static const struct {
+		uint32_t region;
+		uint64_t mask;
+	} masks[] = { PROVISION_V3_PERM_MASKS };
+	size_t n = 0;
+
+	for (n = 0; n < ARRAY_SIZE(masks); n++)
+		if (masks[n].region == region)
+			return masks[n].mask;
+#endif
+	return 0;
 }
 
 /* The rows with FEC are known from the region, not from the address */
@@ -111,6 +139,7 @@ static TEE_Result v3_blow_random(const struct provision_backend *be,
 {
 	uint8_t random[V3_RANDOM_BYTES] = { };
 	TEE_Result res = TEE_SUCCESS;
+	bool locked = false;
 	uint32_t data[2] = { };
 	uint32_t rows = 0;
 	uint32_t n = 0;
@@ -137,6 +166,16 @@ static TEE_Result v3_blow_random(const struct provision_backend *be,
 
 		if (!is_random_row(pol, category, entry))
 			continue;
+
+		res = provision_check_perm(be, pol, entry, &locked);
+		if (res != TEE_SUCCESS)
+			goto out;
+		if (locked) {
+			IMSG("Fuse at 0x%08"PRIx32" is locked, skipping",
+			     entry->addr);
+			n++;
+			continue;
+		}
 
 		res = be->read_row(entry->addr, data);
 		if (res != TEE_SUCCESS) {
@@ -202,6 +241,7 @@ static const struct provision_policy sec_elf_v3_policy = {
 	.row_has_fec = v3_row_has_fec,
 	.row_programmed = v3_row_programmed,
 	.row_value = v3_row_value,
+	.perm_mask = v3_perm_mask,
 	.passes = v3_passes,
 	.num_passes = ARRAY_SIZE(v3_passes),
 };
