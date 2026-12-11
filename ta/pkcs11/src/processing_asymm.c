@@ -750,6 +750,13 @@ enum pkcs11_rc step_asymm_operation(struct pkcs11_session *session,
 			goto out;
 		}
 		break;
+	case PKCS11_CKM_EDDSA:
+		/* Ed25519 (the only EdDSA curve supported): R || S, 64 bytes */
+		if (function == PKCS11_FUNCTION_VERIFY && in2_size != 64) {
+			rc = PKCS11_CKR_SIGNATURE_LEN_RANGE;
+			goto out;
+		}
+		break;
 	case PKCS11_CKM_RSA_PKCS:
 	case PKCS11_CKM_RSA_X_509:
 	case PKCS11_CKM_MD5_RSA_PKCS:
