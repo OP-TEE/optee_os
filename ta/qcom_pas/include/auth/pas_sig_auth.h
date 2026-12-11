@@ -20,15 +20,23 @@ TEE_Result pas_sig_auth_segment_hash_len(const struct pas_md_slot *slot,
 					 uint32_t *segment_hash_len);
 
 /*
- * Authenticate @hs's signing chain, root-of-trust, and device bindings,
- * then check the metadata against its ELF-header hash-table entry.
+ * Verify @hs's OEM certificate chain against the root-of-trust @anchor,
+ * with root certificate @root_cert_sel when the device has several, and
+ * its OEM signature.
  */
 TEE_Result pas_sig_auth_verify_image(const struct pas_hash_segment_info *hs,
-				     const uint8_t *meta_data,
-				     size_t meta_data_size,
-				     uint32_t pas_id,
-				     uint32_t segment_hash_len,
+				     uint32_t root_cert_sel,
 				     const uint8_t *anchor);
+
+/*
+ * Refuse @hs with TEE_ERROR_SECURITY if its OEM metadata version is below
+ * the device's PIL anti-rollback floor. The floor only applies with secure
+ * boot, so no image is refused for its version when @secboot_state is
+ * PAS_SECBOOT_OFF or anti-rollback is not enabled.
+ */
+TEE_Result pas_sig_auth_check_rollback(const struct pas_hash_segment_info *hs,
+				       uint32_t pas_id,
+				       enum pas_secboot_state secboot_state);
 
 /*
  * Advance the device's PIL anti-rollback floor to @hs's OEM metadata
