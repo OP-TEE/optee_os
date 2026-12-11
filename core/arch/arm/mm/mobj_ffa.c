@@ -8,6 +8,7 @@
 #include <config.h>
 #include <ffa.h>
 #include <initcall.h>
+#include <kernel/ffa_memory.h>
 #include <kernel/refcount.h>
 #include <kernel/spinlock.h>
 #include <kernel/tee_misc.h>
@@ -125,11 +126,18 @@ static struct mobj_ffa_head shm_inactive_head =
 
 static unsigned int shm_lock = SPINLOCK_UNLOCK;
 
+#ifndef CFG_CORE_SEL1_SPMC
+static const struct mobj_ops mobj_ffa_mem_ops;
+#endif
 static const struct mobj_ops mobj_ffa_shm_ops;
 static const struct mobj_ops mobj_ffa_prm_ops;
 
 static bool is_mobj_ffa_shm(struct mobj *mobj)
 {
+#ifndef CFG_CORE_SEL1_SPMC
+	if (mobj->ops == &mobj_ffa_mem_ops)
+		return true;
+#endif
 	return mobj->ops == &mobj_ffa_shm_ops;
 }
 
@@ -161,7 +169,8 @@ static size_t shm_size(size_t num_pages)
 	return s;
 }
 
-static struct mobj_ffa *ffa_shm_new(unsigned int num_pages)
+static struct mobj_ffa *ffa_shm_new(unsigned int num_pages,
+				    const struct mobj_ops *ops)
 {
 	struct mobj_ffa_shm *m = NULL;
 	size_t s = 0;
@@ -176,7 +185,7 @@ static struct mobj_ffa *ffa_shm_new(unsigned int num_pages)
 	if (!m)
 		return NULL;
 
-	m->mf.mobj.ops = &mobj_ffa_shm_ops;
+	m->mf.mobj.ops = ops;
 	m->mf.mobj.size = num_pages * SMALL_PAGE_SIZE;
 	m->mf.mobj.phys_granule = SMALL_PAGE_SIZE;
 	refcount_set(&m->mf.mobj.refc, 0);
@@ -229,7 +238,7 @@ struct mobj_ffa *mobj_ffa_sel1_spmc_new(uint64_t cookie,
 
 	switch (use_case) {
 	case MOBJ_USE_CASE_NS_SHM:
-		m = ffa_shm_new(num_pages);
+		m = ffa_shm_new(num_pages, &mobj_ffa_shm_ops);
 		break;
 	case MOBJ_USE_CASE_SEC_VIDEO_PLAY:
 	case MOBJ_USE_CASE_TRUSTED_UI:
@@ -412,7 +421,7 @@ struct mobj_ffa *mobj_ffa_spmc_new(uint64_t cookie, unsigned int num_pages,
 
 	assert(cookie != OPTEE_MSG_FMEM_INVALID_GLOBAL_ID);
 	if (use_case == MOBJ_USE_CASE_NS_SHM)
-		mf = ffa_shm_new(num_pages);
+		mf = ffa_shm_new(num_pages, &mobj_ffa_shm_ops);
 	else
 		mf = ffa_prm_new(num_pages, use_case);
 	if (mf)
@@ -1013,6 +1022,90 @@ static const struct mobj_ops mobj_ffa_shm_ops = {
 	.inc_map = ffa_shm_inc_map,
 	.dec_map = ffa_shm_dec_map,
 };
+
+#ifndef CFG_CORE_SEL1_SPMC
+static void ffa_mem_free(struct mobj *mobj)
+{
+	struct mobj_ffa_shm *m = to_mobj_ffa_shm(mobj);
+
+	assert(!refcount_val(&m->mapcount) && !m->mm);
+	free(m);
+}
+
+static bool ffa_mem_matches(struct mobj *mobj __unused, enum buf_is_attr attr)
+{
+	return attr == CORE_MEM_NON_SEC;
+}
+
+static const struct mobj_ops mobj_ffa_mem_ops = {
+	.get_pa = ffa_shm_get_pa,
+	.get_va = ffa_shm_get_va,
+	.get_mem_type = ffa_shm_get_mem_type,
+	.matches = ffa_mem_matches,
+	.free = ffa_mem_free,
+	.get_cookie = ffa_shm_get_cookie,
+	.inc_map = ffa_shm_inc_map,
+	.dec_map = ffa_shm_dec_map,
+};
+
+TEE_Result mobj_ffa_mem_check_relinquish(struct mobj *mobj)
+{
+	if (!mobj || mobj->ops != &mobj_ffa_mem_ops ||
+	    mobj_get_cookie(mobj) == OPTEE_MSG_FMEM_INVALID_GLOBAL_ID)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	if (refcount_val(&mobj->refc) != 1 ||
+	    refcount_val(&to_mobj_ffa_shm(mobj)->mapcount))
+		return TEE_ERROR_BUSY;
+
+	return TEE_SUCCESS;
+}
+
+struct mobj *mobj_ffa_mem_alloc(uint64_t cookie, unsigned int num_pages,
+				struct mobj_ffa **mf)
+{
+	*mf = ffa_shm_new(num_pages, &mobj_ffa_mem_ops);
+	if (!*mf)
+		return NULL;
+
+	(*mf)->cookie = cookie;
+	refcount_set(&(*mf)->mobj.refc, 1);
+
+	return &(*mf)->mobj;
+}
+
+struct mobj *ffa_memory_from_pages(const paddr_t *pages, size_t count)
+{
+	struct mobj_ffa *mf = NULL;
+	struct mobj_ffa_shm *m = NULL;
+	size_t n = 0;
+
+	if (!IS_ENABLED(CFG_CORE_DYN_SHM) || count > FFA_MEMORY_MAX_PAGES)
+		return NULL;
+
+	mf = ffa_shm_new(count, &mobj_ffa_mem_ops);
+	if (!mf)
+		return NULL;
+
+	mf->cookie = OPTEE_MSG_FMEM_INVALID_GLOBAL_ID;
+	m = to_mobj_ffa_shm(&mf->mobj);
+	for (n = 0; n < count; n++) {
+		paddr_t pa = pages[n];
+
+		if (!IS_ALIGNED(pa, SMALL_PAGE_SIZE) ||
+		    !core_pbuf_is(CORE_MEM_NON_SEC, pa, SMALL_PAGE_SIZE)) {
+			mobj_ffa_spmc_delete(mf);
+			return NULL;
+		}
+
+		m->pages[n] = pa;
+	}
+
+	refcount_set(&mf->mobj.refc, 1);
+
+	return &mf->mobj;
+}
+#endif /* !CFG_CORE_SEL1_SPMC */
 
 preinit(mapped_shm_init);
 

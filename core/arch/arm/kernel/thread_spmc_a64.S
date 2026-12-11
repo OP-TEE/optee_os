@@ -111,7 +111,23 @@ FUNC spmc_sp_thread_entry , :
 	mov     x0, sp
 	mov     x1, #0 /* Pass NULL pointer for caller_sp, coming from NW */
 	bl      spmc_sp_msg_handler
+	b	thread_ffa_return
+END_FUNC spmc_sp_thread_entry
+#endif
 
+#ifdef CFG_FFA_SERVICE
+/* Run UUID services on a thread stack without a Linux RPC context. */
+FUNC ffa_service_thread_entry , :
+	sub	sp, sp, #THREAD_SMC_1_2_REGS_SIZE
+	store_xregs sp, 0, 0, 17
+	mov	x0, sp
+	bl	ffa_service_handle_request
+	b	thread_ffa_return
+END_FUNC ffa_service_thread_entry
+#endif
+
+#if defined(CFG_SECURE_PARTITION) || defined(CFG_FFA_SERVICE)
+FUNC thread_ffa_return , :
 	/* Mask all maskable exceptions before switching to temporary stack */
 	msr     daifset, #DAIFBIT_ALL
 	bl      thread_get_tmp_sp
@@ -131,7 +147,7 @@ FUNC spmc_sp_thread_entry , :
 	load_xregs sp, 0, 0, 17
 	add	sp, sp, #THREAD_SMC_1_2_REGS_SIZE
 	b .ffa_msg_loop
-END_FUNC spmc_sp_thread_entry
+END_FUNC thread_ffa_return
 #endif
 
 /* void thread_rpc_spsr(uint32_t rv[THREAD_RPC_NUM_ARGS], uint64_t spsr) */

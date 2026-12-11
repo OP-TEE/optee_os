@@ -2,6 +2,7 @@
 /*
  * Copyright (c) 2020-2025, Linaro Limited.
  * Copyright (c) 2019-2026, Arm Limited. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #include <assert.h>
@@ -9,6 +10,8 @@
 #include <initcall.h>
 #include <io.h>
 #include <kernel/dt.h>
+#include <kernel/ffa_memory.h>
+#include <kernel/ffa_service.h>
 #include <kernel/interrupt.h>
 #include <kernel/notif.h>
 #include <kernel/panic.h>
@@ -21,6 +24,7 @@
 #include <kernel/thread_spmc.h>
 #include <kernel/virtualization.h>
 #include <libfdt.h>
+#include <malloc.h>
 #include <mm/core_mmu.h>
 #include <mm/mobj.h>
 #include <mm/vm.h>
@@ -122,6 +126,16 @@ static struct ffa_rxtx my_rxtx __nex_data = {
 };
 #endif
 
+uint16_t thread_spmc_get_endpoint_id(void)
+{
+	return optee_core_lsp.sp_id;
+}
+
+uint32_t thread_spmc_get_ffa_version(void)
+{
+	return my_rxtx.ffa_vers;
+}
+
 bool spmc_is_reserved_id(uint16_t id)
 {
 #ifdef CFG_CORE_SEL1_SPMC
@@ -140,11 +154,6 @@ struct spmc_lsp_desc *spmc_find_lsp_by_sp_id(uint16_t sp_id)
 			return desc;
 
 	return NULL;
-}
-
-static uint32_t swap_src_dst(uint32_t src_dst)
-{
-	return (src_dst >> 16) | (src_dst << 16);
 }
 
 static uint16_t get_sender_id(uint32_t src_dst)
@@ -950,7 +959,15 @@ optee_lsp_handle_direct_request(struct thread_smc_1_2_regs *args,
 	}
 
 	if (args->a0 == FFA_MSG_SEND_DIRECT_REQ2) {
+#ifdef CFG_FFA_SERVICE
+		thread_ffa_alloc_and_run(args, ffa_service_thread_entry,
+					 THREAD_FLAGS_FFA_SERVICE);
+		/* No thread was available; complete with an empty response. */
+		spmc_set_args(args, FFA_MSG_SEND_DIRECT_RESP2,
+			      swap_src_dst(args->a1), 0, 0, 0, 0);
+#else
 		set_simple_ret_val(args, FFA_NOT_SUPPORTED);
+#endif
 		return;
 	}
 
@@ -2436,6 +2453,11 @@ static uint32_t get_rpc_arg(uint32_t cmd, size_t num_params,
 	struct thread_ctx *thr = threads + thread_get_id();
 	struct optee_msg_arg *arg = thr->rpc_arg;
 
+	/* A UUID service request has no normal-world RPC context. */
+	if (IS_ENABLED(CFG_FFA_SERVICE) &&
+	    (thr->flags & THREAD_FLAGS_FFA_SERVICE))
+		return TEE_ERROR_NOT_SUPPORTED;
+
 	if (num_params > THREAD_RPC_MAX_NUM_PARAMS)
 		return TEE_ERROR_BAD_PARAMETERS;
 
@@ -2901,20 +2923,40 @@ static uint32_t get_ffa_version(uint32_t my_version)
 	return args.a0;
 }
 
-static void *spmc_retrieve_req(struct ffa_mem_transaction_x *trans,
-			       uint32_t *tot_len, uint32_t *frag_len)
+static TEE_Result ffa_to_tee_result(int rc)
 {
-	uint64_t cookie __maybe_unused = trans->global_handle;
+	switch (rc) {
+	case FFA_OK:
+		return TEE_SUCCESS;
+	case FFA_BUSY:
+	case FFA_RETRY:
+		return TEE_ERROR_BUSY;
+	case FFA_DENIED:
+		return TEE_ERROR_ACCESS_DENIED;
+	case FFA_NO_MEMORY:
+		return TEE_ERROR_OUT_OF_MEMORY;
+	case FFA_NOT_SUPPORTED:
+		return TEE_ERROR_NOT_SUPPORTED;
+	case FFA_INVALID_PARAMETERS:
+		return TEE_ERROR_BAD_PARAMETERS;
+	default:
+		return TEE_ERROR_COMMUNICATION;
+	}
+}
+
+static TEE_Result ffa_call_result(const struct thread_smc_args *args)
+{
+	return ffa_to_tee_result(get_ffa_ret_code(args));
+}
+
+/* Caller owns the TX mailbox. */
+static size_t write_mem_transaction(const struct ffa_mem_transaction_x *trans,
+				    uint16_t receiver, uint8_t perm, bool share)
+{
 	struct ffa_mem_access_common *mem_acc = NULL;
 	struct ffa_mem_access_perm *perm_descr = NULL;
-	struct thread_smc_args args = {
-		.a0 = FFA_MEM_RETRIEVE_REQ_32,
-		.a3 =	0,	/* Address, Using TX -> MBZ */
-		.a4 =   0,	/* Using TX -> MBZ */
-	};
 	size_t mem_acc_size = 0;
 	size_t size = 0;
-	int rc = 0;
 
 	if (my_rxtx.ffa_vers <= FFA_VERSION_1_1)
 		mem_acc_size = sizeof(struct ffa_mem_access_1_0);
@@ -2948,40 +2990,92 @@ static void *spmc_retrieve_req(struct ffa_mem_transaction_x *trans,
 		trans_descr->mem_access_size = mem_acc_size;
 		mem_acc = (void *)((vaddr_t)my_rxtx.tx + sizeof(*trans_descr));
 	}
-	mem_acc->region_offs = 0;
+	mem_acc->region_offs = share ? size : 0;
 	perm_descr = &mem_acc->access_perm;
-	perm_descr->endpoint_id = optee_core_lsp.sp_id;
-	perm_descr->perm = FFA_MEM_ACC_RW;
+	perm_descr->endpoint_id = receiver;
+	perm_descr->perm = perm;
 	perm_descr->flags = 0;
 
-	args.a1 = size; /* Total Length */
-	args.a2 = size; /* Frag Length == Total length */
-	thread_smccc(&args);
-	if (args.a0 != FFA_MEM_RETRIEVE_RESP) {
-		if (args.a0 == FFA_ERROR)
-			EMSG("Failed to fetch cookie %#"PRIx64" error code %d",
-			     cookie, (int)args.a2);
-		else
-			EMSG("Failed to fetch cookie %#"PRIx64" a0 %#"PRIx64,
-			     cookie, args.a0);
-		return NULL;
-	}
-	rc = spmc_read_mem_transaction(my_rxtx.ffa_vers, my_rxtx.rx,
-				       my_rxtx.size, args.a1, args.a2, trans);
-	if (rc) {
-		ffa_simple_call(FFA_RX_RELEASE, 0, 0, 0, 0);
-		EMSG("Memory transaction failure for cookie %#"PRIx64" rc %d",
-		     cookie, rc);
-		return NULL;
-	}
-
-	*tot_len = args.a1;
-	*frag_len = args.a2;
-
-	return my_rxtx.rx;
+	return size;
 }
 
-void thread_spmc_relinquish(uint64_t cookie)
+struct spmc_retrieve_resp {
+	const struct ffa_mem_region *region;
+	uint32_t total_len;
+	uint32_t frag_len;
+	uint32_t next_offset;
+	bool rx_owned;
+};
+
+static TEE_Result release_retrieve_rx(struct spmc_retrieve_resp *resp)
+{
+	int rc = 0;
+
+	if (!resp->rx_owned)
+		return TEE_SUCCESS;
+
+	rc = ffa_simple_call(FFA_RX_RELEASE, 0, 0, 0, 0);
+	if (!rc)
+		resp->rx_owned = false;
+
+	return ffa_to_tee_result(rc);
+}
+
+/* Caller holds the mailbox lock until the last fragment has been released. */
+static TEE_Result spmc_retrieve_req(struct ffa_mem_transaction_x *trans,
+				    uint8_t perm,
+				    struct spmc_retrieve_resp *resp)
+{
+	struct thread_smc_args args = {
+		.a0 = FFA_MEM_RETRIEVE_REQ_32,
+	};
+	const struct ffa_mem_access_common *access = NULL;
+	const uint8_t *rx = my_rxtx.rx;
+	uint32_t offs = 0;
+	size_t size = 0;
+	int rc = 0;
+
+	size = write_mem_transaction(trans, optee_core_lsp.sp_id, perm, false);
+	args.a1 = size; /* Total length */
+	args.a2 = size; /* Fragment length == Total length */
+	thread_smccc(&args);
+	if (args.a0 == FFA_ERROR)
+		return ffa_call_result(&args);
+	if (args.a0 != FFA_MEM_RETRIEVE_RESP)
+		return TEE_ERROR_COMMUNICATION;
+
+	resp->rx_owned = true;
+	resp->total_len = args.a1;
+	resp->frag_len = args.a2;
+	resp->next_offset = resp->frag_len;
+
+	/* Assume the returned buffer ends with a complete ffa_address_range. */
+	if (!IS_ALIGNED_WITH_TYPE(resp->frag_len, struct ffa_address_range) ||
+	    !IS_ALIGNED_WITH_TYPE(resp->total_len, struct ffa_address_range))
+		return TEE_ERROR_BAD_FORMAT;
+
+	rc = spmc_read_mem_transaction(my_rxtx.ffa_vers, my_rxtx.rx,
+				       my_rxtx.size, resp->total_len,
+				       resp->frag_len, trans);
+	if (rc)
+		return TEE_ERROR_BAD_FORMAT;
+	if (!trans->mem_access_count ||
+	    trans->mem_access_size < sizeof(*access))
+		return TEE_ERROR_BAD_FORMAT;
+
+	access = (const void *)(rx + trans->mem_access_offs);
+	/* We assume struct ffa_mem_region is well aligned. */
+	offs = READ_ONCE(access->region_offs);
+	if (!IS_ALIGNED_WITH_TYPE(offs, struct ffa_mem_region))
+		return TEE_ERROR_BAD_FORMAT;
+
+	resp->region = (const void *)(rx + offs);
+
+	return TEE_SUCCESS;
+}
+
+/* Caller holds the mailbox lock. */
+static int spmc_relinquish_cookie(uint64_t cookie)
 {
 	struct ffa_mem_relinquish *relinquish_desc = my_rxtx.tx;
 	struct thread_smc_args args = {
@@ -2994,151 +3088,341 @@ void thread_spmc_relinquish(uint64_t cookie)
 	relinquish_desc->endpoint_count = 1;
 	relinquish_desc->endpoint_id_array[0] = optee_core_lsp.sp_id;
 	thread_smccc(&args);
-	if (!is_ffa_success(args.a0))
+
+	return get_ffa_ret_code(&args);
+}
+
+void thread_spmc_relinquish(uint64_t cookie)
+{
+	uint32_t exceptions = 0;
+	int rc = 0;
+
+	exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
+	rc = spmc_relinquish_cookie(cookie);
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
+	if (rc)
 		EMSG("Failed to relinquish cookie %#"PRIx64, cookie);
 }
 
-static int set_pages(struct mobj_ffa *mf, uint64_t cookie, void *buf,
-		     struct ffa_address_range *addr_range,
-		     uint32_t total_addr_range_count, uint32_t total_page_count,
-		     uint32_t tot_len, uint32_t frag_len)
+static TEE_Result spmc_retrieve_next_frag(uint64_t cookie,
+					  struct spmc_retrieve_resp *resp)
 {
-	uint32_t next_frag_offs = frag_len;
+	struct thread_smc_args args = {
+		.a0 = FFA_MEM_FRAG_RX,
+		.a1 = low32_from_64(cookie),
+		.a2 = high32_from_64(cookie),
+		.a3 = resp->next_offset,
+	};
+	TEE_Result res = TEE_SUCCESS;
+
+	/* Release RX for the next fragment. */
+	res = release_retrieve_rx(resp);
+	if (res)
+		return res;
+
+	thread_smccc(&args);
+	if (args.a0 == FFA_ERROR)
+		return ffa_call_result(&args);
+	if (args.a0 != FFA_MEM_FRAG_TX)
+		return TEE_ERROR_COMMUNICATION;
+
+	resp->rx_owned = true;
+	if (reg_pair_to_64(args.a2, args.a1) != cookie)
+		return TEE_ERROR_BAD_FORMAT;
+
+	resp->frag_len = args.a3;
+	resp->next_offset += resp->frag_len;
+	if (resp->next_offset > resp->total_len ||
+	    resp->frag_len % sizeof(struct ffa_address_range))
+		return TEE_ERROR_BAD_FORMAT;
+
+	return TEE_SUCCESS;
+}
+
+static TEE_Result set_pages(struct mobj_ffa *mf, uint64_t cookie,
+			    struct spmc_retrieve_resp *resp,
+			    uint32_t page_count)
+{
+	const struct ffa_mem_region *region = resp->region;
+	const struct ffa_address_range *ranges = region->address_range_array;
+	uint32_t remaining_ranges = READ_ONCE(region->address_range_count);
 	unsigned int idx = 0;
-	uint32_t n = 0;
-	int ret = 0;
 
 	while (true) {
-		struct thread_smc_args args = {
-			.a0 = FFA_MEM_FRAG_RX,
-			.a1 = low32_from_64(cookie),
-			.a2 = high32_from_64(cookie),
-			.a3 = next_frag_offs,
-		};
+		vaddr_t frag_end = (vaddr_t)my_rxtx.rx + resp->frag_len;
+		size_t n = 0;
+		TEE_Result res = TEE_SUCCESS;
 
-		for (n = 0; n < total_addr_range_count; n++) {
-			unsigned int page_count = 0;
+		for (n = 0; n < remaining_ranges; n++) {
+			uint32_t pages = 0;
 			uint64_t addr = 0;
 
-			if ((void *)(n + addr_range + 1) >
-			    (void *)((vaddr_t)buf + frag_len))
+			/* Stop if the next range does not fit this fragment. */
+			if ((vaddr_t)&ranges[n] + sizeof(*ranges) > frag_end)
 				break;
 
-			page_count = READ_ONCE(addr_range[n].page_count);
-			addr = READ_ONCE(addr_range[n].address);
-			ret = mobj_ffa_add_pages_at(mf, &idx, addr, page_count);
-			if (ret)
-				return ret;
-		}
-		total_addr_range_count -= n;
-		if (!total_addr_range_count) {
-			if (idx != total_page_count)
-				return FFA_INVALID_PARAMETERS;
-			return FFA_OK;
+			pages = READ_ONCE(ranges[n].page_count);
+			addr = READ_ONCE(ranges[n].address);
+			res = mobj_ffa_add_pages_at(mf, &idx, addr, pages);
+			if (res)
+				return res;
 		}
 
-		ret = ffa_simple_call(FFA_RX_RELEASE, 0, 0, 0, 0);
-		if (ret)
-			return ret;
+		remaining_ranges -= n;
 
-		thread_smccc(&args);
-		if (args.a0 == FFA_ERROR) {
-			EMSG("FFA_MEM_FRAG_RX: ret %d", (int)args.a2);
-			return args.a2;
-		}
-		if (args.a0 != FFA_MEM_FRAG_TX) {
-			EMSG("Bad tx fid 0x%lx", args.a0);
-			return FFA_INVALID_PARAMETERS;
-		}
-		if (reg_pair_to_64(args.a2, args.a1) != cookie) {
-			EMSG("Bad cookie 0x%"PRIx64" expected 0x%"PRIx64,
-			     reg_pair_to_64(args.a2, args.a1), cookie);
-			return FFA_INVALID_PARAMETERS;
-		}
-		frag_len = args.a3;
-		next_frag_offs += frag_len;
-		if (next_frag_offs > tot_len ||
-		    frag_len % sizeof(*addr_range)) {
-			EMSG("Bad frag_len 0x%"PRIx32, frag_len);
-			return FFA_INVALID_PARAMETERS;
-		}
-		addr_range = buf;
+		if (resp->next_offset == resp->total_len)
+			break;
+
+		if (!remaining_ranges)
+			return TEE_ERROR_BAD_FORMAT;
+
+		res = spmc_retrieve_next_frag(cookie, resp);
+		if (res)
+			return res;
+
+		ranges = my_rxtx.rx;
 	}
+
+	if (remaining_ranges || idx != page_count)
+		return TEE_ERROR_BAD_FORMAT;
+
+	return TEE_SUCCESS;
 }
 
 struct mobj_ffa *thread_spmc_populate_mobj_from_rx(uint64_t cookie,
 						   enum mobj_use_case use_case)
 {
-	struct mobj_ffa *ret = NULL;
-	struct ffa_mem_transaction_x retrieve_desc = { .tag = use_case};
-	struct ffa_mem_access_common *mem_acc = NULL;
-	struct ffa_mem_region *descr = NULL;
-	uint32_t total_page_count = 0;
+	struct ffa_mem_transaction_x trans = {
+		.sender_id = thread_get_tsd()->rpc_target_info,
+		.global_handle = cookie,
+		.tag = use_case,
+		.mem_reg_attr = FFA_NORMAL_MEM_REG_ATTR,
+	};
+	struct spmc_retrieve_resp resp = { };
 	struct mobj_ffa *mf = NULL;
-	unsigned int offs = 0;
-	uint32_t frag_len = 0;
-	uint32_t tot_len = 0;
-	void *buf = NULL;
+	uint32_t page_count = 0;
+	uint32_t exceptions = 0;
+	TEE_Result res = TEE_SUCCESS;
 
 	if (use_case == MOBJ_USE_CASE_NS_SHM)
-		retrieve_desc.flags = FFA_MEMORY_REGION_TRANSACTION_TYPE_SHARE;
+		trans.flags = FFA_MEMORY_REGION_TRANSACTION_TYPE_SHARE;
 	else
-		retrieve_desc.flags = FFA_MEMORY_REGION_TRANSACTION_TYPE_LEND;
-	retrieve_desc.flags |= FFA_MEMORY_REGION_FLAG_ANY_ALIGNMENT;
-	retrieve_desc.global_handle = cookie;
-	retrieve_desc.sender_id = thread_get_tsd()->rpc_target_info;
-	retrieve_desc.mem_reg_attr = FFA_NORMAL_MEM_REG_ATTR;
+		trans.flags = FFA_MEMORY_REGION_TRANSACTION_TYPE_LEND;
+	trans.flags |= FFA_MEMORY_REGION_FLAG_ANY_ALIGNMENT;
 
 	/*
 	 * OP-TEE is only supporting a single mem_region while the
 	 * specification allows for more than one.
 	 */
-	buf = spmc_retrieve_req(&retrieve_desc, &tot_len, &frag_len);
-	if (!buf) {
-		EMSG("Failed to retrieve cookie from rx buffer %#"PRIx64,
-		     cookie);
-		return NULL;
-	}
-
-	/*
-	 * We assume that the returned buffer ends with a complete struct
-	 * ffa_address_range.
-	 */
-	if (!IS_ALIGNED_WITH_TYPE(frag_len, struct ffa_address_range) ||
-	    !IS_ALIGNED_WITH_TYPE(tot_len, struct ffa_address_range))
-		goto out;
-	if (retrieve_desc.mem_access_size <
-	    sizeof(struct ffa_mem_access_common) ||
-	    retrieve_desc.mem_access_count < 1)
-		goto out;
-	mem_acc = (void *)((vaddr_t)buf + retrieve_desc.mem_access_offs);
-	/*
-	 * We assume struct ffa_mem_region is well aligned.
-	 */
-	offs = READ_ONCE(mem_acc->region_offs);
-	if (!IS_ALIGNED_WITH_TYPE(offs, struct ffa_mem_region))
-		goto out;
-	descr = (struct ffa_mem_region *)((vaddr_t)buf + offs);
-
-	total_page_count = READ_ONCE(descr->total_page_count);
-	mf = mobj_ffa_spmc_new(cookie, total_page_count, use_case);
-	if (!mf)
+	exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
+	res = spmc_retrieve_req(&trans, FFA_MEM_ACC_RW, &resp);
+	if (res)
 		goto out;
 
-	if (set_pages(mf, cookie, buf, descr->address_range_array,
-		      READ_ONCE(descr->address_range_count), total_page_count,
-		      tot_len, frag_len)) {
-		mobj_ffa_spmc_delete(mf);
-		goto out;
-	}
-
-	ret = mf;
+	page_count = READ_ONCE(resp.region->total_page_count);
+	mf = mobj_ffa_spmc_new(cookie, page_count, use_case);
+	if (mf)
+		res = set_pages(mf, cookie, &resp, page_count);
 
 out:
 	/* Release RX buffer after the mem retrieve request. */
-	ffa_simple_call(FFA_RX_RELEASE, 0, 0, 0, 0);
+	release_retrieve_rx(&resp);
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
+	if (res) {
+		EMSG("Failed to retrieve cookie from rx buffer %#"PRIx64,
+		     cookie);
+		if (mf)
+			mobj_ffa_spmc_delete(mf);
+		return NULL;
+	}
 
-	return ret;
+	return mf;
+}
+
+TEE_Result ffa_memory_retrieve(uint16_t sender, uint64_t cookie, uint64_t tag,
+			       uint32_t pages, bool writable,
+			       struct mobj **mobj)
+{
+	const uint8_t attrs = FFA_NORMAL_MEM_REG_ATTR | FFA_MEM_REG_ATTR_NS;
+	struct ffa_mem_transaction_x trans = {
+		.sender_id = sender,
+		.global_handle = cookie,
+		.tag = tag,
+		.mem_reg_attr = FFA_NORMAL_MEM_REG_ATTR,
+		.flags = FFA_MEMORY_REGION_TRANSACTION_TYPE_SHARE,
+	};
+	struct spmc_retrieve_resp resp = { };
+	uint8_t perm = writable ? FFA_MEM_ACC_RW : FFA_MEM_ACC_RO;
+	struct mobj_ffa *mf = NULL;
+	struct mobj *shm = NULL;
+	uint32_t exceptions = 0;
+	TEE_Result res = TEE_SUCCESS;
+
+	if (!pages || pages > FFA_MEMORY_MAX_PAGES ||
+	    cookie == OPTEE_MSG_FMEM_INVALID_GLOBAL_ID)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	if (!IS_ENABLED(CFG_CORE_DYN_SHM) ||
+	    my_rxtx.ffa_vers < FFA_VERSION_1_2)
+		return TEE_ERROR_NOT_SUPPORTED;
+
+	shm = mobj_ffa_mem_alloc(cookie, pages, &mf);
+	if (!shm)
+		return TEE_ERROR_OUT_OF_MEMORY;
+
+	exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
+	res = spmc_retrieve_req(&trans, perm, &resp);
+	if (res)
+		goto out;
+
+	if (trans.mem_reg_attr != attrs ||
+	    READ_ONCE(resp.region->total_page_count) != pages) {
+		res = TEE_ERROR_SECURITY;
+		goto out;
+	}
+
+	res = set_pages(mf, cookie, &resp, pages);
+
+out:
+	release_retrieve_rx(&resp);
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
+	if (res)
+		mobj_put(shm);
+	else
+		*mobj = shm;
+
+	return res;
+}
+
+TEE_Result ffa_memory_relinquish(struct mobj *mobj)
+{
+	uint32_t exceptions = 0;
+	uint64_t cookie = 0;
+	TEE_Result res = TEE_SUCCESS;
+
+	res = mobj_ffa_mem_check_relinquish(mobj);
+	if (res)
+		return res;
+
+	cookie = mobj_get_cookie(mobj);
+	exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
+	res = ffa_to_tee_result(spmc_relinquish_cookie(cookie));
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
+	if (!res)
+		mobj_put(mobj);
+
+	return res;
+}
+
+static TEE_Result spmc_share_region(const struct ffa_mem_transaction_x *request,
+				    uint16_t receiver, uint8_t perm,
+				    const struct ffa_mem_region *region,
+				    uint64_t *cookie)
+{
+	struct thread_smc_args args = {
+		.a0 = FFA_MEM_SHARE_32,
+	};
+	size_t region_size = sizeof(*region);
+	uint32_t exceptions = 0;
+	size_t offs = 0;
+	TEE_Result res = TEE_SUCCESS;
+
+	region_size += region->address_range_count *
+		       sizeof(region->address_range_array[0]);
+
+	exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
+	offs = write_mem_transaction(request, receiver, perm, true);
+	/* Append the composite memory region descriptor to the TX mailbox. */
+	memcpy((uint8_t *)my_rxtx.tx + offs, region, region_size);
+	args.a1 = offs + region_size;
+	args.a2 = args.a1;
+	thread_smccc(&args);
+	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
+
+	res = ffa_call_result(&args);
+	if (!res)
+		*cookie = reg_pair_to_64(args.a3, args.a2);
+
+	return res;
+}
+
+TEE_Result ffa_memory_share(struct mobj *mobj, uint16_t receiver, uint64_t tag,
+			    bool writable, uint64_t *cookie)
+{
+	struct ffa_mem_transaction_x request = {
+		.sender_id = optee_core_lsp.sp_id,
+		.mem_reg_attr = FFA_NORMAL_MEM_REG_ATTR,
+		.tag = tag,
+	};
+	uint8_t perm = writable ? FFA_MEM_ACC_RW : FFA_MEM_ACC_RO;
+	struct ffa_address_range *range = NULL;
+	struct ffa_mem_region *region = NULL;
+	uint32_t mem_type = 0;
+	paddr_t prev = 0;
+	size_t count = 0;
+	size_t n = 0;
+	TEE_Result res = TEE_SUCCESS;
+
+	if (!mobj_is_nonsec(mobj) || !IS_ALIGNED(mobj->size, SMALL_PAGE_SIZE))
+		return TEE_ERROR_BAD_PARAMETERS;
+	/* The share descriptor advertises write-back cacheable memory. */
+	if (mobj_get_mem_type(mobj, &mem_type) ||
+	    mem_type != TEE_MATTR_MEM_TYPE_CACHED)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	count = mobj->size / SMALL_PAGE_SIZE;
+	if (!count || count > FFA_MEMORY_MAX_PAGES)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	region = calloc(1, sizeof(*region) + count * sizeof(*range));
+	if (!region)
+		return TEE_ERROR_OUT_OF_MEMORY;
+
+	region->total_page_count = count;
+	for (n = 0; n < count; n++) {
+		paddr_t pa = 0;
+
+		/* Use the exact address to reject a partial first page. */
+		res = mobj_get_pa(mobj, n * SMALL_PAGE_SIZE, 0, &pa);
+		if (res)
+			goto out;
+
+		if (!IS_ALIGNED(pa, SMALL_PAGE_SIZE) ||
+		    !core_pbuf_is(CORE_MEM_NON_SEC, pa, SMALL_PAGE_SIZE)) {
+			res = TEE_ERROR_BAD_PARAMETERS;
+			goto out;
+		}
+
+		/* Group consecutive physical pages into one FF-A range. */
+		if (!range || pa <= prev || pa - prev != SMALL_PAGE_SIZE) {
+			range = region->address_range_array +
+				region->address_range_count;
+			region->address_range_count++;
+			range->address = pa;
+		}
+
+		range->page_count++;
+		prev = pa;
+	}
+
+	res = spmc_share_region(&request, receiver, perm, region, cookie);
+
+out:
+	free(region);
+	return res;
+}
+
+TEE_Result ffa_memory_reclaim(uint64_t cookie)
+{
+	int rc = 0;
+
+	if (cookie == OPTEE_MSG_FMEM_INVALID_GLOBAL_ID)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	rc = ffa_simple_call(FFA_MEM_RECLAIM, low32_from_64(cookie),
+			     high32_from_64(cookie), 0, 0);
+
+	return ffa_to_tee_result(rc);
 }
 
 static uint32_t get_ffa_version_from_manifest(void *fdt)

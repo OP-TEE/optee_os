@@ -1135,6 +1135,14 @@ CFG_PAN ?= n
 
 $(eval $(call cfg-depends-one,CFG_PAN,CFG_ARM64_core CFG_RV64_core CFG_RV32_core))
 
+# UUID-dispatched Direct Message 2 services under an S-EL2 SPMC.
+CFG_FFA_SERVICE ?= n
+$(eval $(call cfg-depends-all,CFG_FFA_SERVICE,CFG_ARM64_core \
+	 CFG_CORE_SEL2_SPMC))
+ifeq ($(CFG_FFA_SERVICE),y)
+$(call force,CFG_NS_VIRTUALIZATION,n)
+endif
+
 ifeq ($(filter y, $(CFG_CORE_SEL1_SPMC) $(CFG_CORE_SEL2_SPMC) \
 		  $(CFG_CORE_EL3_SPMC)),y)
 # FF-A case, handled via the FF-A ABI
