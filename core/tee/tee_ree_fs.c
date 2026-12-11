@@ -5,15 +5,18 @@
 
 #include <assert.h>
 #include <config.h>
+#include <limits.h>
 #include <kernel/mutex.h>
 #include <kernel/nv_counter.h>
 #include <kernel/panic.h>
+#include <kernel/refcount.h>
 #include <kernel/thread.h>
 #include <kernel/user_access.h>
 #include <mempool.h>
 #include <mm/core_memprot.h>
 #include <mm/tee_pager.h>
 #include <optee_rpc_cmd.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/queue.h>
@@ -30,7 +33,13 @@
 
 #define BLOCK_SIZE	(1 << BLOCK_SHIFT)
 
-struct tee_fs_fd {
+struct ree_fs_object {
+	/* All fields are protected by ree_fs_mutex. */
+	/* One reference per open fh. */
+	struct refcount refcount;
+	/* Borrowed while this object is po->fs_private; NULL otherwise. */
+	struct tee_pobj *po;
+	/* NULL means this generation must not be reused. */
 	struct tee_fs_htree *ht;
 	int fd;
 	struct tee_fs_dirfile_fileh dfh;
@@ -61,7 +70,7 @@ static void put_tmp_block(void *tmp_block)
 	mempool_free(mempool_default, tmp_block);
 }
 
-static TEE_Result out_of_place_write(struct tee_fs_fd *fdp, size_t pos,
+static TEE_Result out_of_place_write(struct ree_fs_object *fdp, size_t pos,
 				     const void *buf_core,
 				     const void *buf_user, size_t len)
 {
@@ -136,6 +145,9 @@ static TEE_Result out_of_place_write(struct tee_fs_fd *fdp, size_t pos,
 	}
 
 exit:
+	/* Do not keep changes from an incomplete write. */
+	if (res && remain_bytes != len)
+		tee_fs_htree_close(&fdp->ht);
 	if (block)
 		put_tmp_block(block);
 	return res;
@@ -230,7 +242,7 @@ static TEE_Result ree_fs_rpc_read_init(void *aux,
 				       enum tee_fs_htree_type type, size_t idx,
 				       uint8_t vers, void **data)
 {
-	struct tee_fs_fd *fdp = aux;
+	struct ree_fs_object *fdp = aux;
 	TEE_Result res;
 	tee_fs_off_t offs = 0;
 	size_t size;
@@ -248,7 +260,7 @@ static TEE_Result ree_fs_rpc_write_init(void *aux,
 					enum tee_fs_htree_type type, size_t idx,
 					uint8_t vers, void **data)
 {
-	struct tee_fs_fd *fdp = aux;
+	struct ree_fs_object *fdp = aux;
 	TEE_Result res;
 	tee_fs_off_t offs = 0;
 	size_t size;
@@ -269,7 +281,7 @@ static const struct tee_fs_htree_storage ree_fs_storage_ops = {
 	.rpc_write_final = tee_fs_rpc_write_final,
 };
 
-static TEE_Result ree_fs_ftruncate_internal(struct tee_fs_fd *fdp,
+static TEE_Result ree_fs_ftruncate_internal(struct ree_fs_object *fdp,
 					    tee_fs_off_t new_file_len)
 {
 	TEE_Result res;
@@ -288,22 +300,8 @@ static TEE_Result ree_fs_ftruncate_internal(struct tee_fs_fd *fdp,
 		if (res != TEE_SUCCESS)
 			return res;
 	} else {
-		tee_fs_off_t offs = 0;
-		size_t sz;
-
-		res = get_offs_size(TEE_FS_HTREE_TYPE_BLOCK,
-				    ROUNDUP_DIV(new_file_len, BLOCK_SIZE), 1,
-				    &offs, &sz);
-		if (res != TEE_SUCCESS)
-			return res;
-
 		res = tee_fs_htree_truncate(&fdp->ht,
 					    new_file_len / BLOCK_SIZE);
-		if (res != TEE_SUCCESS)
-			return res;
-
-		res = tee_fs_rpc_truncate(OPTEE_RPC_CMD_FS, fdp->fd,
-					  offs + (tee_fs_off_t)sz);
 		if (res != TEE_SUCCESS)
 			return res;
 
@@ -325,7 +323,7 @@ static TEE_Result ree_fs_read_primitive(struct tee_file_handle *fh, size_t pos,
 	uint8_t *data_core_ptr = buf_core;
 	uint8_t *data_user_ptr = buf_user;
 	uint8_t *block = NULL;
-	struct tee_fs_fd *fdp = (struct tee_fs_fd *)fh;
+	struct ree_fs_object *fdp = (struct ree_fs_object *)fh;
 	struct tee_fs_htree_meta *meta = NULL;
 
 	/* One of buf_core and buf_user must be NULL */
@@ -396,9 +394,13 @@ static TEE_Result ree_fs_read(struct tee_file_handle *fh, size_t pos,
 			      void *buf_core, void *buf_user, size_t *len)
 {
 	TEE_Result res;
+	struct ree_fs_object *fdp = (struct ree_fs_object *)fh;
 
 	mutex_lock(&ree_fs_mutex);
-	res = ree_fs_read_primitive(fh, pos, buf_core, buf_user, len);
+	if (!fdp->ht)
+		res = TEE_ERROR_STORAGE_NOT_AVAILABLE;
+	else
+		res = ree_fs_read_primitive(fh, pos, buf_core, buf_user, len);
 	mutex_unlock(&ree_fs_mutex);
 
 	return res;
@@ -409,7 +411,7 @@ static TEE_Result ree_fs_write_primitive(struct tee_file_handle *fh, size_t pos,
 					 const void *buf_user, size_t len)
 {
 	TEE_Result res;
-	struct tee_fs_fd *fdp = (struct tee_fs_fd *)fh;
+	struct ree_fs_object *fdp = (struct ree_fs_object *)fh;
 	struct tee_fs_htree_meta *meta = NULL;
 	size_t file_size;
 
@@ -435,7 +437,56 @@ static TEE_Result ree_fs_write_primitive(struct tee_file_handle *fh, size_t pos,
 			return res;
 	}
 
-	return out_of_place_write(fdp, pos, buf_core, buf_user, len);
+	res = out_of_place_write(fdp, pos, buf_core, buf_user, len);
+	if (res && file_size < pos)
+		tee_fs_htree_close(&fdp->ht);
+	return res;
+}
+
+static void ree_fs_object_get(struct ree_fs_object *obj)
+{
+	assert(obj);
+	if (refcount_val(&obj->refcount) == UINT_MAX ||
+	    !refcount_inc(&obj->refcount))
+		panic();
+}
+
+/*
+ * Stop sharing @obj through its tee_pobj. Existing handles keep their
+ * references, but must not update a directory entry that may now refer
+ * to another file.
+ */
+static void ree_fs_object_detach(struct ree_fs_object *obj)
+{
+	assert(obj->po && obj->po->fs_private == obj);
+	obj->po->fs_private = NULL;
+	obj->po = NULL;
+	obj->dfh.idx = -1;
+}
+
+/* Is @obj usable and at the file and version selected by @dfh? */
+static bool ree_fs_object_matches(struct ree_fs_object *obj,
+				  const struct tee_fs_dirfile_fileh *dfh)
+{
+	return obj->ht && obj->dfh.idx == dfh->idx &&
+	       obj->dfh.file_number == dfh->file_number &&
+	       !memcmp(obj->dfh.hash, dfh->hash, sizeof(dfh->hash));
+}
+
+static void ree_fs_object_put(struct ree_fs_object *obj)
+{
+	if (!obj)
+		return;
+
+	if (!refcount_dec(&obj->refcount))
+		return;
+
+	if (obj->po)
+		ree_fs_object_detach(obj);
+	tee_fs_htree_close(&obj->ht);
+	if (obj->fd != -1)
+		tee_fs_rpc_close(OPTEE_RPC_CMD_FS, obj->fd);
+	free(obj);
 }
 
 static TEE_Result ree_fs_open_primitive(bool create, uint8_t *hash,
@@ -445,11 +496,12 @@ static TEE_Result ree_fs_open_primitive(bool create, uint8_t *hash,
 					struct tee_file_handle **fh)
 {
 	TEE_Result res;
-	struct tee_fs_fd *fdp;
+	struct ree_fs_object *fdp;
 
-	fdp = calloc(1, sizeof(struct tee_fs_fd));
+	fdp = calloc(1, sizeof(struct ree_fs_object));
 	if (!fdp)
 		return TEE_ERROR_OUT_OF_MEMORY;
+	refcount_set(&fdp->refcount, 1);
 	fdp->fd = -1;
 	fdp->uuid = uuid;
 
@@ -474,8 +526,7 @@ out:
 	} else {
 		if (res == TEE_ERROR_SECURITY)
 			EMSG("Secure storage corruption detected");
-		if (fdp->fd != -1)
-			tee_fs_rpc_close(OPTEE_RPC_CMD_FS, fdp->fd);
+		ree_fs_object_put(fdp);
 		/*
 		 * Remove the file if hash is NULL and min_counter is 0,
 		 * as it is not yet rollback-protected, but only when it is
@@ -487,7 +538,6 @@ out:
 			DMSG("Remove corrupt file");
 			tee_fs_rpc_remove_dfh(OPTEE_RPC_CMD_FS, dfh);
 		}
-		free(fdp);
 	}
 
 	return res;
@@ -495,20 +545,14 @@ out:
 
 static void ree_fs_close_primitive(struct tee_file_handle *fh)
 {
-	struct tee_fs_fd *fdp = (struct tee_fs_fd *)fh;
-
-	if (fdp) {
-		tee_fs_htree_close(&fdp->ht);
-		tee_fs_rpc_close(OPTEE_RPC_CMD_FS, fdp->fd);
-		free(fdp);
-	}
+	ree_fs_object_put((struct ree_fs_object *)fh);
 }
 
 static TEE_Result ree_dirf_commit_writes(struct tee_file_handle *fh,
 					 uint8_t *hash, uint32_t *counter)
 {
 	TEE_Result res;
-	struct tee_fs_fd *fdp = (struct tee_fs_fd *)fh;
+	struct ree_fs_object *fdp = (struct ree_fs_object *)fh;
 
 	res = tee_fs_htree_sync_to_storage(&fdp->ht, fdp->dfh.hash, counter);
 
@@ -757,15 +801,130 @@ static void put_dirh(struct tee_fs_dirfile_dirh *dirh, bool close)
 	}
 }
 
+static bool recover_overwrite_entry(struct tee_fs_dirfile_dirh **dirh,
+				    struct tee_pobj *po,
+				    struct tee_fs_dirfile_fileh *old_dfh)
+{
+	struct tee_fs_dirfile_fileh selected = { };
+	TEE_Result res = TEE_SUCCESS;
+
+	/* Discard the directory state modified by the failed commit. */
+	put_dirh(*dirh, true);
+	*dirh = NULL;
+
+	res = get_dirh(dirh);
+	if (res)
+		return false;
+
+	res = tee_fs_dirfile_find(*dirh, &po->uuid, po->obj_id,
+				  po->obj_id_len, &selected);
+	if (res)
+		return false;
+
+	if (selected.idx == old_dfh->idx &&
+	    selected.file_number == old_dfh->file_number &&
+	    !memcmp(selected.hash, old_dfh->hash, sizeof(selected.hash)))
+		return true;
+
+	res = tee_fs_dirfile_rename(*dirh, &po->uuid, old_dfh,
+				    po->obj_id, po->obj_id_len);
+	if (res)
+		return false;
+
+	return !commit_dirh_writes(*dirh);
+}
+
+static TEE_Result recover_htree_after_update_failure(struct ree_fs_object *fdp,
+						     TEE_Result error)
+{
+	if (!fdp->ht && error != TEE_ERROR_CORRUPT_OBJECT &&
+	    error != TEE_ERROR_SECURITY &&
+	    tee_fs_htree_open(false, fdp->dfh.hash, 0, fdp->uuid,
+			      &ree_fs_storage_ops, fdp, &fdp->ht))
+		return TEE_ERROR_STORAGE_NOT_AVAILABLE;
+
+	return error;
+}
+
+static TEE_Result recover_dirh_update_failure(struct tee_fs_dirfile_dirh **dirh,
+					      struct ree_fs_object *fdp,
+					      const uint8_t *old_hash,
+					      TEE_Result dir_error)
+{
+	struct tee_fs_dirfile_fileh dfh = { };
+	TEE_Result res = TEE_SUCCESS;
+
+	tee_fs_htree_close(&fdp->ht);
+	/* No directory commit was attempted; only the old hash is valid. */
+	put_dirh(*dirh, true);
+	*dirh = NULL;
+	res = get_dirh(dirh);
+	if (res)
+		return TEE_ERROR_STORAGE_NOT_AVAILABLE;
+	res = tee_fs_dirfile_find(*dirh, &fdp->po->uuid, fdp->po->obj_id,
+				  fdp->po->obj_id_len, &dfh);
+	if (res || dfh.file_number != fdp->dfh.file_number ||
+	    memcmp(dfh.hash, old_hash, sizeof(dfh.hash)))
+		return TEE_ERROR_STORAGE_NOT_AVAILABLE;
+
+	res = tee_fs_htree_open(false, dfh.hash, 0, fdp->uuid,
+				&ree_fs_storage_ops, fdp, &fdp->ht);
+	if (res)
+		return TEE_ERROR_STORAGE_NOT_AVAILABLE;
+	fdp->dfh = dfh;
+	/* A directory failure does not prove the file is corrupt. */
+	if (dir_error == TEE_ERROR_CORRUPT_OBJECT)
+		return TEE_ERROR_STORAGE_NOT_AVAILABLE;
+
+	return dir_error;
+}
+
+static TEE_Result recover_dirh_commit_failure(struct tee_fs_dirfile_dirh **dirh,
+					      struct ree_fs_object *fdp,
+					      const uint8_t *old_hash,
+					      TEE_Result dir_error)
+{
+	struct tee_fs_dirfile_fileh dfh = { };
+	TEE_Result res = TEE_SUCCESS;
+
+	tee_fs_htree_close(&fdp->ht);
+	/* A failed commit may have selected either file version. */
+	put_dirh(*dirh, true);
+	*dirh = NULL;
+	res = get_dirh(dirh);
+	if (res)
+		return TEE_ERROR_STORAGE_NOT_AVAILABLE;
+	res = tee_fs_dirfile_find(*dirh, &fdp->po->uuid, fdp->po->obj_id,
+				  fdp->po->obj_id_len, &dfh);
+	if (res || dfh.file_number != fdp->dfh.file_number)
+		return TEE_ERROR_STORAGE_NOT_AVAILABLE;
+
+	if (memcmp(dfh.hash, fdp->dfh.hash, sizeof(dfh.hash)) &&
+	    memcmp(dfh.hash, old_hash, sizeof(dfh.hash)))
+		return TEE_ERROR_STORAGE_NOT_AVAILABLE;
+
+	res = tee_fs_htree_open(false, dfh.hash, 0, fdp->uuid,
+				&ree_fs_storage_ops, fdp, &fdp->ht);
+	if (res)
+		return TEE_ERROR_STORAGE_NOT_AVAILABLE;
+	fdp->dfh = dfh;
+	/* A directory failure does not prove the file is corrupt. */
+	if (dir_error == TEE_ERROR_CORRUPT_OBJECT)
+		return TEE_ERROR_STORAGE_NOT_AVAILABLE;
+
+	return dir_error;
+}
+
 static TEE_Result ree_fs_open(struct tee_pobj *po, size_t *size,
 			      struct tee_file_handle **fh)
 {
-	TEE_Result res;
+	TEE_Result res = TEE_SUCCESS;
 	struct tee_fs_dirfile_dirh *dirh = NULL;
-	struct tee_fs_dirfile_fileh dfh;
+	struct tee_fs_dirfile_fileh dfh = { };
+	struct ree_fs_object *fdp = NULL;
 
+	*fh = NULL;
 	mutex_lock(&ree_fs_mutex);
-
 	res = get_dirh(&dirh);
 	if (res != TEE_SUCCESS)
 		goto out;
@@ -775,20 +934,37 @@ static TEE_Result ree_fs_open(struct tee_pobj *po, size_t *size,
 	if (res != TEE_SUCCESS)
 		goto out;
 
-	res = ree_fs_open_primitive(false, dfh.hash, 0, &po->uuid, &dfh, fh);
-	if (res == TEE_ERROR_ITEM_NOT_FOUND) {
+	fdp = po->fs_private;
+	if (fdp && !ree_fs_object_matches(fdp, &dfh)) {
 		/*
-		 * If the object isn't found someone has tampered with it,
-		 * treat it as corrupt.
+		 * Existing handles retain this object but cannot reuse
+		 * its tree.
 		 */
-		res = TEE_ERROR_CORRUPT_OBJECT;
-	} else if (!res && size) {
-		struct tee_fs_fd *fdp = (struct tee_fs_fd *)*fh;
-
-		assert(fdp->ht);
-		*size = tee_fs_htree_get_meta(fdp->ht)->length;
+		tee_fs_htree_close(&fdp->ht);
+		ree_fs_object_detach(fdp);
+		fdp = NULL;
 	}
-
+	if (fdp) {
+		ree_fs_object_get(fdp);
+		*fh = (struct tee_file_handle *)fdp;
+	} else {
+		res = ree_fs_open_primitive(false, dfh.hash, 0, &po->uuid,
+					    &dfh, fh);
+		if (res == TEE_ERROR_ITEM_NOT_FOUND) {
+			/*
+			 * A directory entry without its file indicates
+			 * tampering.
+			 */
+			res = TEE_ERROR_CORRUPT_OBJECT;
+		}
+		if (res)
+			goto out;
+		fdp = (struct ree_fs_object *)*fh;
+		fdp->po = po;
+		po->fs_private = fdp;
+	}
+	if (size)
+		*size = tee_fs_htree_get_meta(fdp->ht)->length;
 out:
 	if (res)
 		put_dirh(dirh, true);
@@ -798,8 +974,10 @@ out:
 }
 
 static TEE_Result set_name(struct tee_fs_dirfile_dirh *dirh,
-			   struct tee_fs_fd *fdp, struct tee_pobj *po,
-			   bool overwrite)
+			   struct ree_fs_object *fdp, struct tee_pobj *po,
+			   bool overwrite,
+			   struct tee_fs_dirfile_fileh *previous,
+			   bool *commit_failed)
 {
 	TEE_Result res;
 	bool have_old_dfh = false;
@@ -810,8 +988,10 @@ static TEE_Result set_name(struct tee_fs_dirfile_dirh *dirh,
 	if (!overwrite && !res)
 		return TEE_ERROR_ACCESS_CONFLICT;
 
-	if (!res)
+	if (!res) {
 		have_old_dfh = true;
+		*previous = old_dfh;
+	}
 
 	/*
 	 * If old_dfh wasn't found, the idx will be -1 and
@@ -825,8 +1005,10 @@ static TEE_Result set_name(struct tee_fs_dirfile_dirh *dirh,
 		return res;
 
 	res = commit_dirh_writes(dirh);
-	if (res)
+	if (res) {
+		*commit_failed = true;
 		return res;
+	}
 
 	if (have_old_dfh)
 		tee_fs_rpc_remove_dfh(OPTEE_RPC_CMD_FS, &old_dfh);
@@ -852,11 +1034,15 @@ static TEE_Result ree_fs_create(struct tee_pobj *po, bool overwrite,
 				const void *data_core, const void *data_user,
 				size_t data_size, struct tee_file_handle **fh)
 {
-	struct tee_fs_fd *fdp;
+	struct ree_fs_object *fdp;
+	struct ree_fs_object *old = NULL;
 	struct tee_fs_dirfile_dirh *dirh = NULL;
 	struct tee_fs_dirfile_fileh dfh;
+	struct tee_fs_dirfile_fileh previous = { .idx = -1 };
 	TEE_Result res;
 	size_t pos = 0;
+	bool commit_failed = false;
+	bool rollback_succeeded = false;
 
 	/* One of data_core and data_user must be NULL */
 	assert(!data_core || !data_user);
@@ -897,14 +1083,45 @@ static TEE_Result ree_fs_create(struct tee_pobj *po, bool overwrite,
 			goto out;
 	}
 
-	fdp = (struct tee_fs_fd *)*fh;
+	fdp = (struct ree_fs_object *)*fh;
 	res = tee_fs_htree_sync_to_storage(&fdp->ht, fdp->dfh.hash, NULL);
 	if (res)
 		goto out;
 
-	res = set_name(dirh, fdp, po, overwrite);
+	res = set_name(dirh, fdp, po, overwrite, &previous, &commit_failed);
+	if (res)
+		goto out;
+
+	old = po->fs_private;
+	/*
+	 * Existing handles keep the old file, but must not update
+	 * the directory entry now used by the replacement.
+	 */
+	if (old)
+		ree_fs_object_detach(old);
+	fdp->po = po;
+	po->fs_private = fdp;
 out:
 	if (res) {
+		bool failed_overwrite = commit_failed && previous.idx >= 0;
+
+		if (failed_overwrite) {
+			rollback_succeeded = recover_overwrite_entry(&dirh, po,
+								     &previous);
+			if (!rollback_succeeded && po->fs_private) {
+				old = po->fs_private;
+				/*
+				 * Block old handles if the directory may select
+				 * another file.
+				 */
+				tee_fs_htree_close(&old->ht);
+			}
+			/* The caller must not remove the old object by ID. */
+			if (res == TEE_ERROR_CORRUPT_OBJECT ||
+			    res == TEE_ERROR_NO_DATA ||
+			    res == TEE_ERROR_BAD_FORMAT)
+				res = TEE_ERROR_STORAGE_NOT_AVAILABLE;
+		}
 		put_dirh(dirh, true);
 		if (*fh) {
 			ree_fs_close_primitive(*fh);
@@ -922,30 +1139,49 @@ static TEE_Result ree_fs_write(struct tee_file_handle *fh, size_t pos,
 			       size_t len)
 {
 	TEE_Result res;
+	uint8_t old_hash[TEE_FS_HTREE_HASH_SIZE] = { };
 	struct tee_fs_dirfile_dirh *dirh = NULL;
-	struct tee_fs_fd *fdp = (struct tee_fs_fd *)fh;
+	struct ree_fs_object *fdp = (struct ree_fs_object *)fh;
 
 	/* One of buf_core and buf_user must be NULL */
 	assert(!buf_core || !buf_user);
 
 	mutex_lock(&ree_fs_mutex);
-
-	res = get_dirh(&dirh);
-	if (res)
+	if (!fdp->ht) {
+		res = TEE_ERROR_STORAGE_NOT_AVAILABLE;
 		goto out;
+	}
 
+	/* Files detached by overwrite don't use the directory handle. */
+	if (fdp->dfh.idx != -1) {
+		res = get_dirh(&dirh);
+		if (res)
+			goto out;
+	}
+
+	memcpy(old_hash, fdp->dfh.hash, sizeof(old_hash));
 	res = ree_fs_write_primitive(fh, pos, buf_core, buf_user, len);
 	if (res)
-		goto out;
+		goto recover_htree;
 
 	res = tee_fs_htree_sync_to_storage(&fdp->ht, fdp->dfh.hash, NULL);
 	if (res)
-		goto out;
+		goto recover_htree;
 
-	res = tee_fs_dirfile_update_hash(dirh, &fdp->dfh);
-	if (res)
+	/* An overwritten file is no longer part of the directory. */
+	if (fdp->dfh.idx == -1)
 		goto out;
+	res = tee_fs_dirfile_update_hash(dirh, &fdp->dfh);
+	if (res) {
+		res = recover_dirh_update_failure(&dirh, fdp, old_hash, res);
+		goto out;
+	}
 	res = commit_dirh_writes(dirh);
+	if (res)
+		res = recover_dirh_commit_failure(&dirh, fdp, old_hash, res);
+	goto out;
+recover_htree:
+	res = recover_htree_after_update_failure(fdp, res);
 out:
 	put_dirh(dirh, res);
 	mutex_unlock(&ree_fs_mutex);
@@ -1045,27 +1281,71 @@ out:
 static TEE_Result ree_fs_truncate(struct tee_file_handle *fh, size_t len)
 {
 	TEE_Result res;
+	uint8_t old_hash[TEE_FS_HTREE_HASH_SIZE] = { };
 	struct tee_fs_dirfile_dirh *dirh = NULL;
-	struct tee_fs_fd *fdp = (struct tee_fs_fd *)fh;
+	struct ree_fs_object *fdp = (struct ree_fs_object *)fh;
+	size_t old_len = 0;
+	tee_fs_off_t offs = 0;
+	size_t sz = 0;
 
 	mutex_lock(&ree_fs_mutex);
-
-	res = get_dirh(&dirh);
-	if (res)
+	if (!fdp->ht) {
+		res = TEE_ERROR_STORAGE_NOT_AVAILABLE;
 		goto out;
+	}
 
+	/* Files detached by overwrite don't use the directory handle. */
+	if (fdp->dfh.idx != -1) {
+		res = get_dirh(&dirh);
+		if (res)
+			goto out;
+	}
+
+	memcpy(old_hash, fdp->dfh.hash, sizeof(old_hash));
+	old_len = tee_fs_htree_get_meta(fdp->ht)->length;
+	if (len <= old_len) {
+		res = get_offs_size(TEE_FS_HTREE_TYPE_BLOCK,
+				    ROUNDUP_DIV(len, BLOCK_SIZE), 1,
+				    &offs, &sz);
+		if (res)
+			goto out;
+	}
 	res = ree_fs_ftruncate_internal(fdp, len);
 	if (res)
-		goto out;
+		goto recover_htree;
 
 	res = tee_fs_htree_sync_to_storage(&fdp->ht, fdp->dfh.hash, NULL);
 	if (res)
-		goto out;
+		goto recover_htree;
 
+	/* An overwritten file is no longer part of the directory. */
+	if (fdp->dfh.idx == -1)
+		goto truncate_file;
 	res = tee_fs_dirfile_update_hash(dirh, &fdp->dfh);
-	if (res)
+	if (res) {
+		res = recover_dirh_update_failure(&dirh, fdp, old_hash, res);
 		goto out;
+	}
 	res = commit_dirh_writes(dirh);
+	if (res) {
+		res = recover_dirh_commit_failure(&dirh, fdp, old_hash, res);
+		if (res)
+			goto out;
+	}
+truncate_file:
+	/* The new length is committed; only unused space remains to reclaim. */
+	if (len <= old_len) {
+		TEE_Result cleanup_res = TEE_SUCCESS;
+
+		cleanup_res = tee_fs_rpc_truncate(OPTEE_RPC_CMD_FS, fdp->fd,
+						  offs + (tee_fs_off_t)sz);
+		if (cleanup_res)
+			EMSG("REE-FS physical truncate returned %#"PRIx32,
+			     cleanup_res);
+	}
+	goto out;
+recover_htree:
+	res = recover_htree_after_update_failure(fdp, res);
 out:
 	put_dirh(dirh, res);
 	mutex_unlock(&ree_fs_mutex);
