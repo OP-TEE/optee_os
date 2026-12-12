@@ -264,6 +264,9 @@ void caam_key_free(struct caamkey *key)
 	if (!key)
 		return;
 
+	if (key->buf.data)
+		memzero_explicit(key->buf.data, key->buf.length);
+
 	caam_free_buf(&key->buf);
 }
 
