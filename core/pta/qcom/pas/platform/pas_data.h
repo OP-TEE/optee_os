@@ -18,6 +18,11 @@ struct qcom_pas_data {
 	const uint32_t *depends_on;
 	struct io_pa_va base;
 	size_t size;
+	/* Static hardware window used by platform ops, if distinct from base. */
+	struct io_pa_va hw_base;
+	size_t hw_size;
+	/* Static platform instance index used by platform ops, if applicable. */
+	uint32_t instance_idx;
 	paddr_t fw_base;
 	size_t fw_size;
 	/* Set once fw_start() succeeds; cleared once fw_shutdown() succeeds. */
