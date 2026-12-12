@@ -2390,38 +2390,43 @@ TEE_Result core_mmu_remove_mapping(enum teecore_memtypes type, void *addr,
 	struct tee_mmap_region *res_map = NULL;
 	struct tee_mmap_region *map = NULL;
 	struct tee_mmap_region r = { };
-	paddr_t pa = virt_to_phys(addr);
-	size_t granule = 0;
 	vaddr_t tbl_span = 0;
+	vaddr_t last = 0;
 	vaddr_t end = 0;
 	ptrdiff_t i = 0;
-	paddr_t p = 0;
-	size_t l = 0;
 
-	map = find_map_by_type_and_pa(type, pa, len);
-	if (!map)
+	/*
+	 * Mappings of one type may overlap in physical address, so find the
+	 * mapping by the virtual address core_mmu_add_mapping() returned
+	 */
+	map = find_map_by_va(addr);
+	if (!map || map->type != type || !len ||
+	    ADD_OVERFLOW((vaddr_t)addr, len - 1, &last) ||
+	    !va_is_in_map(map, last))
 		return TEE_ERROR_GENERIC;
+
+	/* Entries not added by core_mmu_add_mapping() have no users to drop */
+	if (!map->refcount)
+		return TEE_SUCCESS;
 
 	res_map = find_map_by_type(MEM_AREA_RES_VASPACE);
 	if (!res_map)
 		return TEE_ERROR_GENERIC;
-	if (!core_mmu_find_table(NULL, map->va, UINT_MAX, &tbl_info))
-		return TEE_ERROR_GENERIC;
-	granule = BIT(tbl_info.shift);
 
 	if (map < static_memory_map.map ||
 	    map >= static_memory_map.map + static_memory_map.count)
 		return TEE_ERROR_GENERIC;
 	i = map - static_memory_map.map;
 
-	/* Check that we have a full match */
-	p = ROUNDDOWN2(pa, granule);
-	l = ROUNDUP2(len + pa - p, granule);
-	if (map->pa != p || map->size != l)
-		return TEE_ERROR_GENERIC;
-
 	if (ADD_OVERFLOW(map->va, map->size, &end))
 		return TEE_ERROR_GENERIC;
+
+	/* Keep the mapping while it has other users */
+	if (map->refcount > 1) {
+		map->refcount--;
+		return TEE_SUCCESS;
+	}
+
 	for (r = *map; r.va < end; r.pa += r.size, r.va += r.size) {
 		if (!core_mmu_find_table(NULL, r.va, UINT_MAX, &tbl_info))
 			panic("can't find table for unmapping");
@@ -2493,8 +2498,15 @@ void *core_mmu_add_mapping(enum teecore_memtypes type, paddr_t addr, size_t len)
 
 	/* Check if the memory is already mapped */
 	map = find_map_by_type_and_pa(type, addr, len);
-	if (map && pbuf_inside_map_area(addr, len, map))
+	if (map && pbuf_inside_map_area(addr, len, map)) {
+		/* Entries not added by this function aren't counted */
+		if (map->refcount) {
+			if (map->refcount == UINT_MAX)
+				return NULL;
+			map->refcount++;
+		}
 		return (void *)(vaddr_t)(map->va + addr - map->pa);
+	}
 
 	/* Find the reserved va space used for late mappings */
 	map = find_map_by_type(MEM_AREA_RES_VASPACE);
@@ -2538,6 +2550,7 @@ void *core_mmu_add_mapping(enum teecore_memtypes type, paddr_t addr, size_t len)
 		.region_size = granule,
 		.attr = core_mmu_type_to_attr(type),
 		.pa = p,
+		.refcount = 1,
 	};
 	map->va += l;
 	map->size -= l;
