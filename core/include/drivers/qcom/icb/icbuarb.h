@@ -22,4 +22,5 @@ struct icb_client *icbuarb_create_client(enum icbid_master master,
 					 enum icbid_slave slave);
 bool icbuarb_issue_request(struct icb_client *handle, struct icb_bw_req *req);
 bool icbuarb_destroy_client(struct icb_client *handle);
+
 #endif /* QTI_ICBUARB_H */
