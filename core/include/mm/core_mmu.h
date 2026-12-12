@@ -599,8 +599,50 @@ static inline bool core_mmu_is_shm_cached(void)
 	return mattr_is_cached(core_mmu_type_to_attr(MEM_AREA_NSEC_SHM));
 }
 
+/*
+ * core_mmu_remove_mapping() - remove a mapping made by core_mmu_add_mapping()
+ * @type:	Memory type the mapping was added with
+ * @addr:	Virtual address returned by core_mmu_add_mapping()
+ * @len:	Length in bytes, any range inside the mapping is accepted
+ *
+ * Drops one user of the mapping, which is removed with its last user.
+ * Mappings made at boot can't be removed. The virtual address space of a
+ * mapping is only given back if it was the last one added, see
+ * core_mmu_add_mapping().
+ *
+ * See core_mmu_add_mapping() for what the caller must ensure.
+ *
+ * @returns:	TEE_SUCCESS on success, TEE_ERROR_XXX on error
+ */
 TEE_Result core_mmu_remove_mapping(enum teecore_memtypes type, void *addr,
 				   size_t len);
+
+/*
+ * core_mmu_add_mapping() - map physical memory at run time
+ * @type:	Memory type, gives the attributes of the mapping
+ * @addr:	Physical address
+ * @len:	Length in bytes
+ *
+ * This is for small mappings. The mapping is rounded out to whole
+ * translation blocks (CORE_MMU_PGDIR_SIZE), so the memory next to the range
+ * is mapped with the attributes of @type too.
+ *
+ * If the range is already inside a mapping of @type, that mapping is used.
+ * A mapping added by this function counts its users and is removed with the
+ * last one, each call that returns a pointer needs a matching
+ * core_mmu_remove_mapping().
+ *
+ * The virtual address space comes from MEM_AREA_RES_VASPACE in the order of
+ * the calls and is only given back for the mapping added last, so mappings
+ * should be removed in the reverse order.
+ *
+ * The functions don't serialize: the caller must make sure that
+ * core_mmu_add_mapping() and core_mmu_remove_mapping() aren't called
+ * concurrently. With CFG_NS_VIRTUALIZATION mappings must be added before the
+ * first guest partition is created and then not changed.
+ *
+ * @returns:	Virtual address of @addr, or NULL on failure
+ */
 void *core_mmu_add_mapping(enum teecore_memtypes type, paddr_t addr,
 			   size_t len);
 
