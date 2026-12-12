@@ -5,6 +5,7 @@
 
 #include <drivers/clk_qcom.h>
 #include <drivers/qcom/clk/clk_pas.h>
+#include <drivers/qcom_qdsp6ss.h>
 #include <io.h>
 #include <kernel/delay.h>
 #include <mm/core_memprot.h>
@@ -116,7 +117,7 @@ static TEE_Result lpass_setup(void)
 		return res;
 
 	/* Preserve a debugger's QDSP6SS_DBG_CFG across the clock setup */
-	dbg_cfg = io_read32(lpass + LPASS_QDSP6SS_DBG_CFG);
+	dbg_cfg = io_read32(lpass + LPASS_QDSP6SS + QDSP6SS_DBG_CFG);
 
 	/* Reset value is 6 cycles, use the longest wait for the head switch */
 	io_clrsetbits32(lpass + LPASS_PDC_HM_GDSCR, GDSCR_CLK_DIS_WAIT_MASK,
@@ -132,7 +133,7 @@ static TEE_Result lpass_setup(void)
 	io_setbits32(lpass + LPASS_QDSP6SS_SLEEP_CBCR, CBCR_BRANCH_ENABLE_BIT);
 	io_setbits32(lpass + LPASS_QDSP6SS_CORE_CBCR, CBCR_BRANCH_ENABLE_BIT);
 
-	io_write32(lpass + LPASS_QDSP6SS_DBG_CFG, dbg_cfg);
+	io_write32(lpass + LPASS_QDSP6SS + QDSP6SS_DBG_CFG, dbg_cfg);
 	if (dbg_cfg) {
 		io_setbits32(lpass + LPASS_AT_CBCR, CBCR_BRANCH_ENABLE_BIT);
 		io_setbits32(lpass + LPASS_PCLKDBG_CBCR,
@@ -165,7 +166,7 @@ static TEE_Result lpass_reset_processor(void)
 	if (!gcc || !lpass || !tcsr)
 		return TEE_ERROR_GENERIC;
 
-	io_setbits32(lpass + LPASS_QDSP6SS_RET_CFG,
+	io_setbits32(lpass + LPASS_QDSP6SS + QDSP6SS_RET_CFG,
 		     QDSP6SS_RET_CFG_RET_ARES_ENA);
 
 	io_clrbits32(lpass + LPASS_AUDIO_HM_GDSCR, GDSCR_SW_COLLAPSE);
