@@ -30,18 +30,17 @@ static STAILQ_HEAD(, spi_nor) spi_nor_list =
 	STAILQ_HEAD_INITIALIZER(spi_nor_list);
 
 static TEE_Result exec(struct spi_nor *nor, uint8_t opcode, bool has_addr,
-		       uint64_t addr, uint8_t dummy_nbytes,
+		       uint32_t addr, uint8_t dummy_nbytes,
 		       enum spi_mem_data_dir dir, void *buf, size_t len)
 {
 	struct spi_mem_op op = {
-		.cmd = { .nbytes = 1, .buswidth = 1, .opcode = opcode },
-		.dummy = { .nbytes = dummy_nbytes, .buswidth = 1 },
-		.data = { .buswidth = 1, .dir = dir, .nbytes = len },
+		.cmd = { .opcode = opcode },
+		.dummy = { .nbytes = dummy_nbytes },
+		.data = { .dir = dir, .nbytes = len },
 	};
 
 	if (has_addr) {
 		op.addr.nbytes = nor->addr_nbytes;
-		op.addr.buswidth = 1;
 		op.addr.val = addr;
 	}
 
@@ -294,11 +293,10 @@ static TEE_Result sfdp_read(void *ctx, uint32_t addr, void *buf, size_t len)
 	struct spi_nor *nor = ctx;
 	/* SFDP is always read with 3-byte addresses and 8 dummy clocks */
 	struct spi_mem_op op = {
-		.cmd = { .nbytes = 1, .buswidth = 1,
-			 .opcode = SPI_NOR_OP_RDSFDP },
-		.addr = { .nbytes = 3, .buswidth = 1, .val = addr },
-		.dummy = { .nbytes = 1, .buswidth = 1 },
-		.data = { .buswidth = 1, .dir = SPI_MEM_DATA_IN, .nbytes = len,
+		.cmd = { .opcode = SPI_NOR_OP_RDSFDP },
+		.addr = { .nbytes = 3, .val = addr },
+		.dummy = { .nbytes = 1 },
+		.data = { .dir = SPI_MEM_DATA_IN, .nbytes = len,
 			  .buf.in = buf },
 	};
 
