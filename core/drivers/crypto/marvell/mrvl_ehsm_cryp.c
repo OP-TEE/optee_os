@@ -4,11 +4,13 @@
  */
 
 #include <assert.h>
+#include <inttypes.h>
 #include <string.h>
 #include <trace.h>
 
 #include <ehsm.h>
 #include <ehsm-aes.h>
+#include <ehsm-hmac.h>
 #include "mrvl_ehsm_cryp.h"
 
 static struct mutex ehsm_lock = MUTEX_INITIALIZER;
@@ -392,4 +394,58 @@ TEE_Result mrvl_ehsm_aes_final(const void *src, uint32_t src_len,
 	}
 
 	return res;
+}
+
+TEE_Result mrvl_ehsm_hmac_all_in_one(enum ehsm_hash_alg hash_alg,
+				     const void *key, size_t key_len,
+				     const void *src, size_t len,
+				     void *digest, bool endian_swap)
+{
+	TEE_Result res = TEE_SUCCESS;
+	struct ehsm_result r = {};
+
+	res = mrvl_ehsm_cryp_initialize();
+	if (res)
+		return res;
+
+	/* key_len is capped to one block by the caller */
+	r = ehsm_hmac_all_in_one(&engine.ehandle, hash_alg, key, key_len,
+				 src, len, digest, endian_swap);
+	if (r.sec_ret != SEC_NO_ERROR) {
+		EMSG("eHSM hmac failed, sec_ret: %u hw_status: %u",
+		     r.sec_ret, r.hw_status);
+		res = TEE_ERROR_GENERIC;
+	} else {
+		FMSG("eHSM hmac passed, sec_ret: %u hw_status: %u",
+		     r.sec_ret, r.hw_status);
+	}
+
+	r = ehsm_hmac_zeroize(&engine.ehandle);
+	if (r.sec_ret != SEC_NO_ERROR)
+		EMSG("eHSM hmac zeroize failed, sec_ret: %u hw_status: %u",
+		     r.sec_ret, r.hw_status);
+
+	return res;
+}
+
+bool mrvl_ehsm_hmac_supported(void)
+{
+	uint32_t shadow = 0;
+	uint32_t rot = 0;
+
+	mrvl_ehsm_cryp_lock();
+	if (mrvl_ehsm_cryp_initialize()) {
+		mrvl_ehsm_cryp_unlock();
+		return false;
+	}
+	shadow = ehsm_read_csr(&engine.ehandle, EHSM_SHADOW_REG_STATUS);
+	rot = ehsm_read_csr(&engine.ehandle, EHSM_ROOT_TRUST_STATUS);
+	mrvl_ehsm_cryp_unlock();
+
+	FMSG("eHSM shadow status %#"PRIx32" root trust %#"PRIx32, shadow, rot);
+
+	if (!(shadow & BIT(EHSM_RT_SHADOW_VALID_BIT)))
+		return false;
+
+	return !(rot & EHSM_RT_DISABLE_MASK);
 }
