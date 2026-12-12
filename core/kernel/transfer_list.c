@@ -45,7 +45,7 @@ static void unmap_list(struct transfer_list_header *tl, size_t sz)
 struct transfer_list_header *transfer_list_map(paddr_t pa)
 {
 	struct transfer_list_header *tl = NULL;
-	size_t sz = SMALL_PAGE_SIZE;
+	size_t sz = sizeof(*tl);
 	size_t old_sz = 0;
 
 	while (true) {
@@ -55,19 +55,36 @@ struct transfer_list_header *transfer_list_map(paddr_t pa)
 			     pa, sz);
 			return NULL;
 		}
-		old_sz = sz;
 
-		if (transfer_list_check_header(tl) == TL_OPS_NONE) {
-			unmap_list(tl, sz);
-			return NULL;
+		/*
+		 * Unmapping uses max_size, so that is the size of the mapping
+		 * kept, and the checksum covers the whole list, so check it
+		 * only once max_size is mapped.
+		 */
+		if (tl->max_size == sz) {
+			if (transfer_list_check_header(tl) == TL_OPS_NONE)
+				break;
+			return tl;
 		}
 
-		if (tl->max_size <= sz)
-			return tl;
+		if (tl->signature != TRANSFER_LIST_SIGNATURE ||
+		    tl->hdr_size != sizeof(*tl) ||
+		    tl->max_size < sizeof(*tl) || tl->size > tl->max_size) {
+			EMSG("Bad transfer list at PA %#"PRIxPA
+			     ": signature %#"PRIx32", hdr_size %#"PRIx8
+			     ", size %#"PRIx32", max_size %#"PRIx32,
+			     pa, tl->signature, tl->hdr_size, tl->size,
+			     tl->max_size);
+			break;
+		}
 
-		sz = ROUNDUP(tl->max_size, SMALL_PAGE_SIZE);
+		old_sz = sz;
+		sz = tl->max_size;
 		unmap_list(tl, old_sz);
 	}
+
+	unmap_list(tl, sz);
+	return NULL;
 }
 
 void transfer_list_unmap_sync(struct transfer_list_header *tl)
