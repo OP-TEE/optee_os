@@ -69,11 +69,11 @@ static TEE_Result test_read(struct spi_mem *mem, struct fake_spi *fs)
 	static const uint8_t hdr[] = { 0x0b, 0x12, 0x34, 0x56, 0xff };
 	uint8_t data[4] = { };
 	struct spi_mem_op op = {
-		.cmd = { .nbytes = 1, .buswidth = 1, .opcode = 0x0b },
-		.addr = { .nbytes = 3, .buswidth = 1, .val = 0x123456 },
-		.dummy = { .nbytes = 1, .buswidth = 1 },
-		.data = { .buswidth = 1, .dir = SPI_MEM_DATA_IN,
-			  .nbytes = sizeof(data), .buf.in = data },
+		.cmd = { .opcode = 0x0b },
+		.addr = { .nbytes = 3, .val = 0x123456 },
+		.dummy = { .nbytes = 1 },
+		.data = { .dir = SPI_MEM_DATA_IN, .nbytes = sizeof(data),
+			  .buf.in = data },
 	};
 	size_t i = 0;
 
@@ -99,10 +99,10 @@ static TEE_Result test_write(struct spi_mem *mem, struct fake_spi *fs)
 	static const uint8_t hdr[] = { 0x12, 0x01, 0x02, 0x03, 0x04 };
 	static const uint8_t data[] = { 'a', 'b', 'c', 'd' };
 	struct spi_mem_op op = {
-		.cmd = { .nbytes = 1, .buswidth = 1, .opcode = 0x12 },
-		.addr = { .nbytes = 4, .buswidth = 1, .val = 0x01020304 },
-		.data = { .buswidth = 1, .dir = SPI_MEM_DATA_OUT,
-			  .nbytes = sizeof(data), .buf.out = data },
+		.cmd = { .opcode = 0x12 },
+		.addr = { .nbytes = 4, .val = 0x01020304 },
+		.data = { .dir = SPI_MEM_DATA_OUT, .nbytes = sizeof(data),
+			  .buf.out = data },
 	};
 
 	if (spi_mem_exec_op(mem, &op))
@@ -121,33 +121,36 @@ static TEE_Result test_rejected_ops(struct spi_mem *mem)
 	uint8_t data[4] = { };
 	struct spi_mem_op op = { };
 
-	/* No opcode byte */
-	op = (struct spi_mem_op){ .cmd = { .nbytes = 0, .buswidth = 1 } };
+	/* 2-byte address */
+	op = (struct spi_mem_op){
+		.cmd = { .opcode = 0x03 },
+		.addr = { .nbytes = 2, .val = 0x1234 },
+		.data = { .dir = SPI_MEM_DATA_IN, .nbytes = sizeof(data),
+			  .buf.in = data },
+	};
 	if (spi_mem_exec_op(mem, &op) != TEE_ERROR_BAD_PARAMETERS)
 		return TEE_ERROR_GENERIC;
 
 	/* Data phase without a buffer */
 	op = (struct spi_mem_op){
-		.cmd = { .nbytes = 1, .buswidth = 1, .opcode = 0x03 },
-		.data = { .buswidth = 1, .dir = SPI_MEM_DATA_IN, .nbytes = 4 },
+		.cmd = { .opcode = 0x03 },
+		.data = { .dir = SPI_MEM_DATA_IN, .nbytes = 4 },
 	};
 	if (spi_mem_exec_op(mem, &op) != TEE_ERROR_BAD_PARAMETERS)
 		return TEE_ERROR_GENERIC;
 
-	/* Quad data on a single-line device */
+	/* Data length without a data phase */
 	op = (struct spi_mem_op){
-		.cmd = { .nbytes = 1, .buswidth = 1, .opcode = 0x6b },
-		.data = { .buswidth = 4, .dir = SPI_MEM_DATA_IN,
-			  .nbytes = sizeof(data), .buf.in = data },
+		.cmd = { .opcode = 0x06 },
+		.data = { .dir = SPI_MEM_NO_DATA, .nbytes = 4 },
 	};
-	if (spi_mem_supports_op(mem, &op) ||
-	    spi_mem_exec_op(mem, &op) != TEE_ERROR_NOT_SUPPORTED)
+	if (spi_mem_exec_op(mem, &op) != TEE_ERROR_BAD_PARAMETERS)
 		return TEE_ERROR_GENERIC;
 
 	/* Larger than the controller can transfer at once */
 	op = (struct spi_mem_op){
-		.cmd = { .nbytes = 1, .buswidth = 1, .opcode = 0x03 },
-		.data = { .buswidth = 1, .dir = SPI_MEM_DATA_IN,
+		.cmd = { .opcode = 0x03 },
+		.data = { .dir = SPI_MEM_DATA_IN,
 			  .nbytes = spi_mem_max_xfer_size(mem) + 1,
 			  .buf.in = data },
 	};
