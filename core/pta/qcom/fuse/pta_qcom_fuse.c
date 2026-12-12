@@ -4,6 +4,7 @@
  */
 
 #include <drivers/qcom/qfprom/qfprom.h>
+#include <drivers/qcom/secboot/secboot.h>
 #include <kernel/pseudo_ta.h>
 #include <kernel/ts_manager.h>
 #include <pta_qcom_fuse.h>
