@@ -212,6 +212,20 @@ caam_ae_update_aad(struct drvcrypt_authenc_update_aad *dupdate)
 	if (!caam_ctx)
 		return TEE_ERROR_BAD_PARAMETERS;
 
+	/*
+	 * CCM takes the AAD length at initialization: refuse more AAD than
+	 * that, the buffer would take only what fits. The buffer starts
+	 * with the 2-byte encoded length, written only for some AAD.
+	 */
+	if (caam_ctx->alg->type == (OP_ALGO(AES) | ALGO_AAI(AES_CCM))) {
+		size_t room = 0;
+
+		if (caam_ctx->aad_length)
+			room = caam_ctx->buf_aad.max - caam_ctx->buf_aad.filled;
+		if (dupdate->aad.length > room)
+			return TEE_ERROR_BAD_STATE;
+	}
+
 	if (dupdate->aad.data && dupdate->aad.length) {
 		retstatus = caam_cpy_buf(&aad, dupdate->aad.data,
 					 dupdate->aad.length);
