@@ -253,7 +253,7 @@ static bool va_is_in_map(struct tee_mmap_region *map, vaddr_t va)
 }
 
 /* check if target buffer fits in a core default map area */
-static bool pbuf_inside_map_area(unsigned long p, size_t l,
+static bool pbuf_inside_map_area(paddr_t p, size_t l,
 				 struct tee_mmap_region *map)
 {
 	return core_is_buffer_inside(p, l, map->pa, map->size);
@@ -318,7 +318,7 @@ static struct tee_mmap_region *find_map_by_va(void *va)
 	return NULL;
 }
 
-static struct tee_mmap_region *find_map_by_pa(unsigned long pa)
+static struct tee_mmap_region *find_map_by_pa(paddr_t pa)
 {
 	struct memory_map *mem_map = get_memory_map();
 	size_t n = 0;
