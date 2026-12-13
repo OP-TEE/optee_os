@@ -19,6 +19,18 @@
 #define GENI_UART_REG_BASE		UL(0xa8c000)
 #define QCOM_RNG_REG_BASE		UL(0x010D1000)
 
+#define QCOM_GPCE_TOP_REG_BASE		UL(0x01dc0000)
+#define QCOM_GPCE_REG_BASE		UL(0x01dfa000)
+#define QCOM_GPCE_REG_SIZE		UL(0x00006000)
+#define QCOM_GPCE_BAM_REG_BASE		UL(0x01dc4000)
+#define QCOM_GPCE_BAM_REG_SIZE		UL(0x00024000)
+/*
+ * GPCE CE0 to DDR bandwidth vote (bytes/s): the HIGH crypto level used by the
+ * Qualcomm TEE. Lower levels halve the SHA-256 throughput.
+ */
+#define QCOM_GPCE_ICB_AB		ULL(111000000)
+#define QCOM_GPCE_ICB_IB		ULL(2400000000)
+
 /* IMEM and Diagnostic buffer */
 #define IMEM_BASE			UL(0x14680000)
 #define IMEM_SIZE			UL(0x32000)
