@@ -7,6 +7,7 @@
 #include <kernel/dt.h>
 #include <kernel/ffa_notif.h>
 #include <kernel/interrupt.h>
+#include <kernel/misc.h>
 #include <kernel/spinlock.h>
 #include <kernel/thread.h>
 #include <kernel/thread_spmc.h>
@@ -27,6 +28,7 @@ static bool recv_ready;
 /* Protect the bindings across changes to the SPMC's notification bitmap. */
 static unsigned int notif_lock = SPINLOCK_UNLOCK;
 static struct sp_notif_binding sp_bindings[FFA_NOTIF_BITMAP_BITS];
+static uint64_t dispatching_sp_bits;
 
 static enum itr_return handle_npi(struct itr_handler *handler __unused)
 {
@@ -66,6 +68,11 @@ void ffa_notif_init(uint16_t sp_id)
 		return;
 
 	recv_ready = true;
+}
+
+bool ffa_notif_is_ready(void)
+{
+	return recv_ready;
 }
 
 static bool valid_notif_peer(uint16_t peer, unsigned int bit)
@@ -129,6 +136,10 @@ TEE_Result ffa_notif_unbind(uint16_t sender, unsigned int bit)
 	exceptions = cpu_spin_lock_xsave(&notif_lock);
 	if (binding->sender != sender)
 		goto out;
+	if (dispatching_sp_bits & BIT64(bit)) {
+		res = TEE_ERROR_BUSY;
+		goto out;
+	}
 
 	res = update_binding(FFA_NOTIFICATION_UNBIND, sender, BIT64(bit));
 	if (!res) {
@@ -155,4 +166,54 @@ TEE_Result ffa_notif_send(uint16_t receiver, unsigned int bit)
 	rc = ffa_set_notification(receiver, local_sp_id, 0, BIT64(bit));
 
 	return ffa_to_tee_result(rc);
+}
+
+/* Called from entry_std.c. */
+TEE_Result ffa_notif_dispatch(void)
+{
+	struct thread_smc_args args = {
+		.a0 = FFA_NOTIFICATION_GET,
+		.a2 = FFA_NOTIF_FLAG_BITMAP_SP,
+	};
+	uint32_t exceptions = 0;
+	unsigned int bit = 0;
+	TEE_Result res = TEE_SUCCESS;
+
+	if (!recv_ready)
+		return TEE_ERROR_NOT_SUPPORTED;
+
+	exceptions = cpu_spin_lock_xsave(&notif_lock);
+	/* A callback runs with notif_lock released. */
+	if (dispatching_sp_bits) {
+		res = TEE_ERROR_BUSY;
+		goto out;
+	}
+
+	args.a1 = SHIFT_U32(get_core_pos(), 16) | local_sp_id;
+	thread_smccc(&args);
+	res = ffa_call_result(&args);
+	if (res)
+		goto out;
+
+	/* Keep each binding live from GET until its callback returns. */
+	dispatching_sp_bits = reg_pair_to_64(args.a3, args.a2);
+	for (bit = 0; dispatching_sp_bits; bit++) {
+		struct sp_notif_binding *binding = &sp_bindings[bit];
+
+		if (!(dispatching_sp_bits & BIT64(bit)))
+			continue;
+
+		if (binding->callback) {
+			cpu_spin_unlock_xrestore(&notif_lock, exceptions);
+			binding->callback(binding->sender, bit, binding->data);
+			exceptions = cpu_spin_lock_xsave(&notif_lock);
+		}
+
+		dispatching_sp_bits &= ~BIT64(bit);
+	}
+
+out:
+	cpu_spin_unlock_xrestore(&notif_lock, exceptions);
+
+	return res;
 }

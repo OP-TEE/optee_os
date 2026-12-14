@@ -5,6 +5,7 @@
 #ifndef __FFA_PRIVATE_H
 #define __FFA_PRIVATE_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <tee_api_types.h>
 
@@ -23,6 +24,7 @@ int ffa_set_notification(uint16_t dst, uint16_t src, uint32_t flags,
 
 #ifdef CFG_FFA_NOTIF
 void ffa_notif_init(uint16_t sp_id);
+bool ffa_notif_is_ready(void);
 #endif
 
 #endif /* __FFA_PRIVATE_H */
