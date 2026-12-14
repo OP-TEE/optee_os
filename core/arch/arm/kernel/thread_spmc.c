@@ -3515,6 +3515,11 @@ static TEE_Result spmc_init(void)
 		DMSG("Asynchronous notifications are ready");
 	}
 
+#ifdef CFG_FFA_NOTIF
+	if (my_vers >= FFA_VERSION_1_1)
+		ffa_notif_init(optee_core_lsp.sp_id);
+#endif
+
 	return TEE_SUCCESS;
 }
 #endif /* !defined(CFG_CORE_SEL1_SPMC) */
