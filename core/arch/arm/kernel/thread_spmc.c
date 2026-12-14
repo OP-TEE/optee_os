@@ -235,8 +235,8 @@ static int32_t get_ffa_ret_code(const struct thread_smc_args *args)
 	return FFA_NOT_SUPPORTED;
 }
 
-static int ffa_simple_call(uint32_t fid, unsigned long a1, unsigned long a2,
-			   unsigned long a3, unsigned long a4)
+int ffa_simple_call(uint32_t fid, unsigned long a1, unsigned long a2,
+		    unsigned long a3, unsigned long a4)
 {
 	struct thread_smc_args args = {
 		.a0 = fid,
@@ -251,13 +251,13 @@ static int ffa_simple_call(uint32_t fid, unsigned long a1, unsigned long a2,
 	return get_ffa_ret_code(&args);
 }
 
-static int __maybe_unused ffa_features(uint32_t id)
+int ffa_features(uint32_t id)
 {
 	return ffa_simple_call(FFA_FEATURES, id, 0, 0, 0);
 }
 
-static int __maybe_unused ffa_set_notification(uint16_t dst, uint16_t src,
-					       uint32_t flags, uint64_t bitmap)
+int ffa_set_notification(uint16_t dst, uint16_t src, uint32_t flags,
+			 uint64_t bitmap)
 {
 	return ffa_simple_call(FFA_NOTIFICATION_SET,
 			       SHIFT_U32(src, 16) | dst, flags,
