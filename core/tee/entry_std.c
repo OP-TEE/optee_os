@@ -504,6 +504,8 @@ static void register_shm(struct optee_msg_arg *arg, uint32_t num_params)
 {
 	struct optee_msg_param_tmem *tmem = NULL;
 	struct mobj *mobj = NULL;
+	uint64_t buf_ptr = 0;
+	uint64_t size = 0;
 
 	arg->ret = TEE_ERROR_BAD_PARAMETERS;
 
@@ -513,7 +515,11 @@ static void register_shm(struct optee_msg_arg *arg, uint32_t num_params)
 		return;
 
 	tmem = &arg->params[0].u.tmem;
-	mobj = msg_param_mobj_from_noncontig(tmem->buf_ptr, tmem->size,
+	buf_ptr = READ_ONCE(tmem->buf_ptr);
+	size = READ_ONCE(tmem->size);
+	if (buf_ptr > PADDR_MAX || size > SIZE_MAX)
+		return;
+	mobj = msg_param_mobj_from_noncontig(buf_ptr, size,
 					     tmem->shm_ref, false);
 
 	if (!mobj)
