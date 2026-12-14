@@ -87,6 +87,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: arm automotive_rd
+            make_commands: |
+              _make PLATFORM=automotive_rd PLATFORM_FLAVOR=rdaspen
+              _make PLATFORM=automotive_rd PLATFORM_FLAVOR=rd1ae
           - name: arm hikey
             make_commands: |
               _make PLATFORM=hikey
