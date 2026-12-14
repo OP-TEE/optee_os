@@ -539,7 +539,7 @@ static void __maybe_unused lend_protmem(struct optee_msg_arg *arg,
 	struct mobj *mobj = NULL;
 	uint64_t use_case = 0;
 	uint64_t cookie = 0;
-	paddr_size_t sz = 0;
+	size_t sz = 0;
 	paddr_t pa = 0;
 
 	if (num_params != 2 ||
@@ -550,8 +550,9 @@ static void __maybe_unused lend_protmem(struct optee_msg_arg *arg,
 	use_case = READ_ONCE(arg->params[0].u.value.a);
 	tmem = &arg->params[1].u.tmem;
 	cookie = READ_ONCE(tmem->shm_ref);
-	pa = READ_ONCE(tmem->buf_ptr);
-	sz = READ_ONCE(tmem->size);
+	if (ASSIGN_OVERFLOW(READ_ONCE(tmem->buf_ptr), &pa) ||
+	    ASSIGN_OVERFLOW(READ_ONCE(tmem->size), &sz))
+		goto out;
 
 	switch (use_case) {
 	case MOBJ_USE_CASE_SEC_VIDEO_PLAY:
