@@ -102,9 +102,12 @@ static TEE_Result set_tmem_param(const struct optee_msg_param_tmem *tmem,
 				 uint32_t attr, struct param_mem *mem)
 {
 	struct mobj __maybe_unused **mobj = NULL;
-	paddr_t pa = READ_ONCE(tmem->buf_ptr);
-	size_t sz = READ_ONCE(tmem->size);
 	struct mobj *rmobj = NULL;
+	paddr_t pa = 0;
+	size_t sz = 0;
+
+	if (ASSIGN_OVERFLOW(READ_ONCE(tmem->buf_ptr), &pa))
+		return TEE_ERROR_SECURITY;
 
 	/*
 	 * Handle NULL memory reference
@@ -115,6 +118,9 @@ static TEE_Result set_tmem_param(const struct optee_msg_param_tmem *tmem,
 		mem->size = 0;
 		return TEE_SUCCESS;
 	}
+
+	if (ASSIGN_OVERFLOW(READ_ONCE(tmem->size), &sz))
+		return TEE_ERROR_SECURITY;
 
 	/* Handle non-contiguous reference from a shared memory area */
 	if (attr & OPTEE_MSG_ATTR_NONCONTIG) {
