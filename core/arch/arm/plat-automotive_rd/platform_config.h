@@ -61,6 +61,7 @@
  /* RD-1 AE topology related constants */
 #define RD1AE_MAX_CPUS_PER_CLUSTER	U(1)
 #define RD1AE_MAX_CLUSTERS_PER_CHIP	U(16)
+#define RD1AE_MAX_PE_PER_CPU		U(1)
 
 #else
 #error "Unknown platform flavor"
