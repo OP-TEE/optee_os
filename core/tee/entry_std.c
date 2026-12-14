@@ -159,14 +159,19 @@ static TEE_Result set_rmem_param(const struct optee_msg_param_rmem *rmem,
 {
 	size_t req_size = 0;
 	uint64_t shm_ref = READ_ONCE(rmem->shm_ref);
-	size_t sz = READ_ONCE(rmem->size);
+	uint64_t size = READ_ONCE(rmem->size);
+	uint64_t offs = 0;
 
 	mem->mobj = mobj_reg_shm_get_by_cookie(shm_ref);
 	if (!mem->mobj)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	mem->offs = READ_ONCE(rmem->offs);
-	mem->size = sz;
+	offs = READ_ONCE(rmem->offs);
+	if (offs > SIZE_MAX || size > SIZE_MAX)
+		return TEE_ERROR_SECURITY;
+
+	mem->offs = offs;
+	mem->size = size;
 
 	/*
 	 * Check that the supplied offset and size is covered by the
