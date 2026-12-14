@@ -34,6 +34,11 @@ static void receive_request(uint16_t source,
 		res = ffa_test_receive_memory(source, data[0], data[2]);
 		break;
 #endif
+#ifdef CFG_FFA_NOTIF_TEST
+	case FFA_TEST_NOTIF_TAG:
+		res = ffa_test_send_notifications(source, data[0]);
+		break;
+#endif
 	default:
 		res = TEE_ERROR_BAD_PARAMETERS;
 	}
@@ -81,6 +86,12 @@ TEE_Result core_ffa_test(uint32_t cmd)
 	case PTA_INVOKE_TESTS_CMD_FFA_MEMORY:
 		tag = FFA_TEST_MEMORY_TAG;
 		run = ffa_test_memory;
+		break;
+#endif
+#ifdef CFG_FFA_NOTIF_TEST
+	case PTA_INVOKE_TESTS_CMD_FFA_NOTIF:
+		tag = FFA_TEST_NOTIF_TAG;
+		run = ffa_test_notifications;
 		break;
 #endif
 	default:
