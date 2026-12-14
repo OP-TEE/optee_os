@@ -16,4 +16,7 @@ TEE_Result ffa_notif_bind(uint16_t sender, unsigned int bit,
 TEE_Result ffa_notif_unbind(uint16_t sender, unsigned int bit);
 TEE_Result ffa_notif_send(uint16_t receiver, unsigned int bit);
 
+/* Retrieve pending SP notifications and run callbacks in a yielding call. */
+TEE_Result ffa_notif_dispatch(void);
+
 #endif /* __KERNEL_FFA_NOTIF_H */
