@@ -198,6 +198,11 @@ $(eval $(call cfg-depends-all,CFG_FFA_NOTIF,CFG_CORE_SEL2_SPMC \
 			CFG_CORE_HAFNIUM_INTC))
 endif
 
+# The two-partition memory test setup also supports SP notifications.
+CFG_FFA_NOTIF_TEST ?= $(call cfg-all-enabled,CFG_FFA_MEMORY_TEST CFG_FFA_NOTIF)
+$(eval $(call cfg-depends-all,CFG_FFA_NOTIF_TEST,CFG_FFA_SERVICE CFG_FFA_NOTIF \
+			CFG_TEE_CORE_EMBED_INTERNAL_TESTS CFG_DT))
+
 # Selects if IRQ is used to signal native interrupt
 # if CFG_CORE_IRQ_IS_NATIVE_INTR == y:
 #   IRQ signals a native interrupt pending
