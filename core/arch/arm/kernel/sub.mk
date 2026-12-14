@@ -28,6 +28,7 @@ ifeq ($(CFG_CORE_FFA),y)
 srcs-y += thread_spmc.c
 cppflags-thread_spmc.c-y += -DTEE_IMPL_GIT_SHA1=$(TEE_IMPL_GIT_SHA1)
 srcs-$(CFG_ARM64_core) += thread_spmc_a64.S
+srcs-$(CFG_FFA_SERVICE) += ffa_service.c
 else
 srcs-y += thread_optee_smc.c
 srcs-$(CFG_ARM32_core) += thread_optee_smc_a32.S

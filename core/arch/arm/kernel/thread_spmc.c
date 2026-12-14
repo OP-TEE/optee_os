@@ -10,6 +10,7 @@
 #include <io.h>
 #include <kernel/dt.h>
 #include <kernel/ffa_memory.h>
+#include <kernel/ffa_service.h>
 #include <kernel/interrupt.h>
 #include <kernel/notif.h>
 #include <kernel/panic.h>
@@ -144,11 +145,6 @@ struct spmc_lsp_desc *spmc_find_lsp_by_sp_id(uint16_t sp_id)
 			return desc;
 
 	return NULL;
-}
-
-static uint32_t swap_src_dst(uint32_t src_dst)
-{
-	return (src_dst >> 16) | (src_dst << 16);
 }
 
 static uint16_t get_sender_id(uint32_t src_dst)
@@ -954,7 +950,11 @@ optee_lsp_handle_direct_request(struct thread_smc_1_2_regs *args,
 	}
 
 	if (args->a0 == FFA_MSG_SEND_DIRECT_REQ2) {
+#ifdef CFG_FFA_SERVICE
+		ffa_service_handle_request(args);
+#else
 		set_simple_ret_val(args, FFA_NOT_SUPPORTED);
+#endif
 		return;
 	}
 

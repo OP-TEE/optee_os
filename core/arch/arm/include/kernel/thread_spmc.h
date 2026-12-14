@@ -42,6 +42,11 @@ void spmc_handle_rx_release(struct thread_smc_1_2_regs *args,
 			    struct ffa_rxtx *buf);
 uint32_t spmc_exchange_version(uint32_t vers, struct ffa_rxtx *rxtx);
 
+static inline uint32_t swap_src_dst(uint32_t src_dst)
+{
+	return (src_dst >> 16) | (src_dst << 16);
+}
+
 void spmc_set_args(struct thread_smc_1_2_regs *args, uint32_t fid,
 		   uint32_t src_dst, uint32_t w2, uint32_t w3, uint32_t w4,
 		   uint32_t w5);
