@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: BSD-2-Clause
+/*
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ */
+
+#include <ffa.h>
+#include <kernel/dt.h>
+#include <kernel/ffa_notif.h>
+#include <kernel/interrupt.h>
+#include <kernel/spinlock.h>
+#include <kernel/thread.h>
+#include <kernel/thread_spmc.h>
+#include <libfdt.h>
+#include <util.h>
+
+#include "ffa_private.h"
+
+struct sp_notif_binding {
+	ffa_notif_cb callback;
+	void *data;
+	uint16_t sender;
+};
+
+static uint16_t local_sp_id;
+static bool recv_ready;
+
+/* Protect the bindings across changes to the SPMC's notification bitmap. */
+static unsigned int notif_lock = SPINLOCK_UNLOCK;
+static struct sp_notif_binding sp_bindings[FFA_NOTIF_BITMAP_BITS];
+
+static enum itr_return handle_npi(struct itr_handler *handler __unused)
+{
+	/*
+	 * The NPI may arrive during an unrelated call. Rely on the SPMC
+	 * to keep the bits pending until the yielding call retrieves them
+	 * with FFA_NOTIFICATION_GET.
+	 */
+	return ITRR_HANDLED;
+}
+
+void ffa_notif_init(uint16_t sp_id)
+{
+	static struct itr_handler npi = { .handler = handle_npi };
+	struct itr_chip *chip = interrupt_get_main_chip_may_fail();
+	struct thread_smc_args args = {
+		.a0 = FFA_FEATURES,
+		.a1 = FFA_FEATURE_NOTIF_PEND_INTR,
+	};
+
+	local_sp_id = sp_id;
+	if (!chip ||
+	    !fdt_getprop(get_manifest_dt(), 0, "notification-support", NULL))
+		return;
+
+	if (ffa_features(FFA_NOTIFICATION_BIND) ||
+	    ffa_features(FFA_NOTIFICATION_UNBIND) ||
+	    ffa_features(FFA_NOTIFICATION_GET))
+		return;
+
+	thread_smccc(&args);
+	if (ffa_call_result(&args))
+		return;
+
+	npi.it = args.a2;
+	if (interrupt_add_handler_with_chip(chip, &npi))
+		return;
+
+	recv_ready = true;
+}
+
+static bool valid_notif_peer(uint16_t peer, unsigned int bit)
+{
+	return bit < ARRAY_SIZE(sp_bindings) && peer >= FFA_SWD_ID_MIN &&
+	       peer != local_sp_id && !spmc_is_reserved_id(peer);
+}
+
+static TEE_Result update_binding(uint32_t fid, uint16_t sender, uint64_t bitmap)
+{
+	uint32_t ids = SHIFT_U32(sender, 16) | local_sp_id;
+	int rc = ffa_simple_call(fid, ids, 0, low32_from_64(bitmap),
+				 high32_from_64(bitmap));
+
+	return ffa_to_tee_result(rc);
+}
+
+/* The receiver owns the binding and chooses a bit in its SP bitmap. */
+TEE_Result ffa_notif_bind(uint16_t sender, unsigned int bit,
+			  ffa_notif_cb callback, void *data)
+{
+	struct sp_notif_binding *binding = NULL;
+	uint32_t exceptions = 0;
+	TEE_Result res = TEE_ERROR_BUSY;
+
+	if (!recv_ready)
+		return TEE_ERROR_NOT_SUPPORTED;
+	if (!callback || !valid_notif_peer(sender, bit))
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	binding = &sp_bindings[bit];
+	exceptions = cpu_spin_lock_xsave(&notif_lock);
+	if (binding->callback)
+		goto out;
+
+	res = update_binding(FFA_NOTIFICATION_BIND, sender, BIT64(bit));
+	if (!res) {
+		binding->sender = sender;
+		binding->callback = callback;
+		binding->data = data;
+	}
+
+out:
+	cpu_spin_unlock_xrestore(&notif_lock, exceptions);
+
+	return res;
+}
+
+TEE_Result ffa_notif_unbind(uint16_t sender, unsigned int bit)
+{
+	struct sp_notif_binding *binding = NULL;
+	uint32_t exceptions = 0;
+	TEE_Result res = TEE_ERROR_ITEM_NOT_FOUND;
+
+	if (!recv_ready)
+		return TEE_ERROR_NOT_SUPPORTED;
+	if (!valid_notif_peer(sender, bit))
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	binding = &sp_bindings[bit];
+	exceptions = cpu_spin_lock_xsave(&notif_lock);
+	if (binding->sender != sender)
+		goto out;
+
+	res = update_binding(FFA_NOTIFICATION_UNBIND, sender, BIT64(bit));
+	if (!res) {
+		binding->sender = 0;
+		binding->callback = NULL;
+		binding->data = NULL;
+	}
+
+out:
+	cpu_spin_unlock_xrestore(&notif_lock, exceptions);
+
+	return res;
+}

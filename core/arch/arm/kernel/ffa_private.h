@@ -21,4 +21,8 @@ int ffa_features(uint32_t id);
 int ffa_set_notification(uint16_t dst, uint16_t src, uint32_t flags,
 			 uint64_t bitmap);
 
+#ifdef CFG_FFA_NOTIF
+void ffa_notif_init(uint16_t sp_id);
+#endif
+
 #endif /* __FFA_PRIVATE_H */
