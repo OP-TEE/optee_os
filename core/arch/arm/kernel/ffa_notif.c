@@ -142,3 +142,17 @@ out:
 
 	return res;
 }
+
+TEE_Result ffa_notif_send(uint16_t receiver, unsigned int bit)
+{
+	int rc = 0;
+
+	if (!local_sp_id)
+		return TEE_ERROR_NOT_SUPPORTED;
+	if (!valid_notif_peer(receiver, bit))
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	rc = ffa_set_notification(receiver, local_sp_id, 0, BIT64(bit));
+
+	return ffa_to_tee_result(rc);
+}
