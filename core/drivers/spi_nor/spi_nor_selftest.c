@@ -102,6 +102,15 @@ static void test_sfdp(void)
 	CHECK(spi_nor_sfdp_parse(image_read, &img, &geo) ==
 	      TEE_ERROR_BAD_FORMAT);
 
+	/* 4 GiB is the largest size 4-byte addresses reach */
+	make_image(&img, 16);
+	put_le32(img.data + 0x10 + 4, BIT32(31) | 35);
+	CHECK(!spi_nor_sfdp_parse(image_read, &img, &geo));
+	CHECK(geo.size == BIT64(32));
+	put_le32(img.data + 0x10 + 4, BIT32(31) | 36);
+	CHECK(spi_nor_sfdp_parse(image_read, &img, &geo) ==
+	      TEE_ERROR_NOT_SUPPORTED);
+
 	/* No erase type and no 4 KiB erase in dword 1 */
 	make_image(&img, 16);
 	put_le32(img.data + 0x10, 0);
