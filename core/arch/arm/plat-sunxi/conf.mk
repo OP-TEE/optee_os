@@ -56,6 +56,8 @@ CFG_TZDRAM_START ?= ($(CFG_SHMEM_START) - $(CFG_TZDRAM_SIZE))
 
 # HUK and die ID from the eFuse
 CFG_SUNXI_SID ?= y
+# PRNG seed from the secure Crypto Engine TRNG
+CFG_SUNXI_CE_TRNG ?= y
 endif
 
 ifeq ($(PLATFORM_FLAVOR),sun50i_a64)
