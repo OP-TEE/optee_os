@@ -56,8 +56,18 @@ static TEE_Result cmd(struct spi_nor *nor, uint8_t opcode)
 	return exec(nor, opcode, false, 0, 0, SPI_MEM_NO_DATA, NULL, 0);
 }
 
+/*
+ * Poll the status register about a thousand times over the timeout, every
+ * 10 us while programming a page and every 1 ms while erasing, rather than
+ * back to back.
+ */
+#define SPI_NOR_POLL_MIN_US	1U
+#define SPI_NOR_POLL_MAX_US	1000U
+
 TEE_Result spi_nor_wait_ready(struct spi_nor *nor, uint32_t timeout_us)
 {
+	uint32_t poll_us = MIN(MAX(timeout_us / 1000, SPI_NOR_POLL_MIN_US),
+			       SPI_NOR_POLL_MAX_US);
 	uint64_t tmo = timeout_init_us(timeout_us);
 	TEE_Result res = TEE_ERROR_GENERIC;
 	uint8_t sr = 0;
@@ -81,6 +91,8 @@ TEE_Result spi_nor_wait_ready(struct spi_nor *nor, uint32_t timeout_us)
 			nor->busy = true;
 			return TEE_ERROR_STORAGE_NOT_AVAILABLE;
 		}
+
+		udelay(poll_us);
 	}
 }
 
