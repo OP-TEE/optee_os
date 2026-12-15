@@ -4,9 +4,11 @@
  */
 
 #include <drivers/qcom/chipinfo.h>
+#include <drivers/qcom/platforminfo.h>
 #include <drivers/qcom/smem.h>
 #include <initcall.h>
 #include <io.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -29,6 +31,7 @@
 
 /* First format version defining a field */
 #define SOCINFO_FORMAT_V1	1U	/* chip_id, chip_version */
+#define SOCINFO_FORMAT_V6	6U	/* platform_type, version and subtype */
 #define SOCINFO_FORMAT_V12	12U	/* chip_family */
 
 #define SOCINFO_BUILD_ID_LENGTH		32
@@ -71,11 +74,13 @@ struct socinfo {
 #define SOCINFO_HAS(si, size, fmt, field) \
 	((si)->format >= (fmt) && (size) >= SOCINFO_SIZE_TO(field))
 
-/* Each field is 0 (UNKNOWN) until read from socinfo */
 struct socinfo_ctxt {
+	bool initialized;
 	enum chipinfo_id chip_id;
 	uint32_t chip_version;
 	enum chipinfo_family chip_family;
+	bool platform_valid;
+	struct platforminfo platform;
 };
 
 static struct socinfo_ctxt socinfo_ctxt;
@@ -93,6 +98,20 @@ enum chipinfo_id chipinfo_get_chip_id(void)
 enum chipinfo_family chipinfo_get_chip_family(void)
 {
 	return socinfo_ctxt.chip_family;
+}
+
+TEE_Result platforminfo_get_info(struct platforminfo *info)
+{
+	if (!info)
+		return TEE_ERROR_BAD_PARAMETERS;
+	if (!socinfo_ctxt.initialized)
+		return TEE_ERROR_BAD_STATE;
+	if (!socinfo_ctxt.platform_valid)
+		return TEE_ERROR_ITEM_NOT_FOUND;
+
+	*info = socinfo_ctxt.platform;
+
+	return TEE_SUCCESS;
 }
 
 /*
@@ -159,6 +178,16 @@ static TEE_Result qcom_socinfo_init(void)
 			chip_family = CHIPINFO_FAMILY_UNKNOWN;
 		ctxt->chip_family = (enum chipinfo_family)chip_family;
 	}
+
+	/* Platform type, version and subtype are all defined from format 6 */
+	if (SOCINFO_HAS(si, size, SOCINFO_FORMAT_V6, platform_subtype)) {
+		ctxt->platform.type = si->platform_type;
+		ctxt->platform.version = si->platform_version;
+		ctxt->platform.subtype = si->platform_subtype;
+		ctxt->platform_valid = true;
+	}
+
+	ctxt->initialized = true;
 
 	return TEE_SUCCESS;
 }
