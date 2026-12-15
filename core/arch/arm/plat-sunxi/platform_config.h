@@ -74,6 +74,8 @@
 #error Unknown console UART
 #endif
 #define CONSOLE_UART_BASE	(0x02500000 + CFG_SUNXI_CONSOLE_UART * 0x400)
+#define SUNXI_SID_BASE		0x03006000
+#define SUNXI_SID_SIZE		0x1000
 #endif
 
 #if defined(PLATFORM_FLAVOR_sun50i_a64)
