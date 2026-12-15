@@ -96,9 +96,12 @@ static TEE_Result decode_density(uint32_t dw2, uint64_t *size)
 	uint32_t val = dw2 & ~BFPT_DW2_EXP;
 
 	if (dw2 & BFPT_DW2_EXP) {
-		/* Density is 2^val bits; keep it within 2^63 bytes */
-		if (val < 3 || val > 66)
+		/* Density is 2^val bits */
+		if (val < 3)
 			return TEE_ERROR_BAD_FORMAT;
+		/* 4-byte addresses reach 4 GiB, 2^35 bits */
+		if (val > 35)
+			return TEE_ERROR_NOT_SUPPORTED;
 		*size = BIT64(val - 3);
 	} else {
 		/* Density is val + 1 bits */
