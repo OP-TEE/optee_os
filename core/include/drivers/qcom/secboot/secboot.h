@@ -15,7 +15,8 @@ struct qcom_secboot_device_ids {
 	uint32_t oem_id;
 	uint32_t model_id;
 	uint32_t jtag_id;
-	uint32_t serial_num;
+	uint32_t serial_num_lo;
+	uint32_t serial_num_hi;	/* 0 on targets with a 32-bit serial */
 };
 
 /* Is secure boot (authentication) enabled on this device? */

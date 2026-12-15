@@ -65,7 +65,7 @@ static TEE_Result get_device_ids(uint32_t param_types,
 {
 	const uint32_t exp_pt = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_OUTPUT,
 						TEE_PARAM_TYPE_VALUE_OUTPUT,
-						TEE_PARAM_TYPE_NONE,
+						TEE_PARAM_TYPE_VALUE_OUTPUT,
 						TEE_PARAM_TYPE_NONE);
 	struct qcom_secboot_device_ids ids = { };
 	TEE_Result res = TEE_ERROR_GENERIC;
@@ -80,7 +80,8 @@ static TEE_Result get_device_ids(uint32_t param_types,
 	params[0].value.a = ids.oem_id;
 	params[0].value.b = ids.model_id;
 	params[1].value.a = ids.jtag_id;
-	params[1].value.b = ids.serial_num;
+	params[2].value.a = ids.serial_num_lo;
+	params[2].value.b = ids.serial_num_hi;
 
 	return TEE_SUCCESS;
 }

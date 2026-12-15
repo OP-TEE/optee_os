@@ -121,9 +121,17 @@ TEE_Result qcom_secboot_get_device_ids(struct qcom_secboot_device_ids *ids)
 		return res;
 	ids->jtag_id = (val & JTAG_ID_AUTH_BMSK) >> JTAG_ID_AUTH_SHFT;
 
-	res = read_sense_reg(SERIAL_NUM_OFFSET, &ids->serial_num);
+	res = read_sense_reg(SERIAL_NUM_OFFSET, &ids->serial_num_lo);
 	if (res)
 		return res;
+
+	ids->serial_num_hi = 0;
+#ifdef SERIAL_NUM_HI_OFFSET
+	/* Targets with a 64-bit serial keep the upper word in a second row */
+	res = read_sense_reg(SERIAL_NUM_HI_OFFSET, &ids->serial_num_hi);
+	if (res)
+		return res;
+#endif
 
 	return TEE_SUCCESS;
 }
