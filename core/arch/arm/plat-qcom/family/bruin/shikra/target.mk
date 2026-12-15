@@ -50,8 +50,7 @@ endif
 $(call force,CFG_QCOM_CSRNG,y)
 CFG_WITH_SOFTWARE_PRNG ?= n
 
-# OP-TEE load address; must match TF-A BL32_BASE. Overrides the bruin
-# family default (0xa1400000), which is shared with other targets.
+# OP-TEE load address; must match TF-A BL32_BASE.
 CFG_TZDRAM_START := 0xa1600000
 CFG_TEE_RAM_VA_SIZE := 0x00200000
 # TA RAM follows the TEE core region: 0xa1600000 + 0x200000 = 0xa1800000.
