@@ -24,7 +24,6 @@
  */
 #define SPI_NOR_PROGRAM_TIMEOUT_US	(10 * 1000)
 #define SPI_NOR_ERASE_TIMEOUT_US	(5 * 1000 * 1000)
-#define SPI_NOR_REG_TIMEOUT_US		(1000)
 
 static STAILQ_HEAD(, spi_nor) spi_nor_list =
 	STAILQ_HEAD_INITIALIZER(spi_nor_list);
@@ -376,11 +375,15 @@ TEE_Result spi_nor_probe(struct spi_mem *mem, struct spi_nor **out_nor)
 	nor->addr_nbytes = 3;
 	mutex_init(&nor->lock);
 
-	res = identify(nor);
+	/*
+	 * A busy flash ignores the commands below: let a program or erase
+	 * started by an earlier boot stage finish first.
+	 */
+	res = spi_nor_wait_ready(nor, SPI_NOR_ERASE_TIMEOUT_US);
+	if (!res)
+		res = identify(nor);
 	if (!res)
 		res = set_addr_mode(nor);
-	if (!res)
-		res = spi_nor_wait_ready(nor, SPI_NOR_REG_TIMEOUT_US);
 	if (res) {
 		free(nor);
 		return res;
