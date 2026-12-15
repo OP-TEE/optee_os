@@ -37,7 +37,9 @@
  * [out] params[0].value.a:	OEM_ID
  * [out] params[0].value.b:	MODEL_ID
  * [out] params[1].value.a:	JTAG_ID (masked to authentication bits)
- * [out] params[1].value.b:	serial number
+ * [out] params[2].value.a:	serial number, low 32 bits
+ * [out] params[2].value.b:	serial number, high 32 bits (0 on targets
+ *				with a 32-bit serial)
  */
 #define PTA_QCOM_FUSE_GET_DEVICE_IDS		3
 

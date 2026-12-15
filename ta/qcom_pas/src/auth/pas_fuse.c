@@ -87,8 +87,8 @@ TEE_Result pas_fuse_get_hw_binding_info(struct pas_fuse_hw_binding_info *info)
 	uint32_t pt = 0;
 
 	pt = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_OUTPUT,
-			     TEE_PARAM_TYPE_VALUE_OUTPUT, TEE_PARAM_TYPE_NONE,
-			     TEE_PARAM_TYPE_NONE);
+			     TEE_PARAM_TYPE_VALUE_OUTPUT,
+			     TEE_PARAM_TYPE_VALUE_OUTPUT, TEE_PARAM_TYPE_NONE);
 	res = fuse_pta_invoke(PTA_QCOM_FUSE_GET_DEVICE_IDS, pt, params);
 	if (res) {
 		EMSG("PAS fuse: cannot read device ids: %#"PRIx32, res);
@@ -97,7 +97,8 @@ TEE_Result pas_fuse_get_hw_binding_info(struct pas_fuse_hw_binding_info *info)
 	info->ids.oem_id = params[0].value.a;
 	info->ids.model_id = params[0].value.b;
 	info->ids.jtag_id = params[1].value.a;
-	info->ids.serial_num = params[1].value.b;
+	info->ids.serial_num = ((uint64_t)params[2].value.b << 32) |
+			       params[2].value.a;
 
 	memset(params, 0, sizeof(params));
 	pt = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_OUTPUT, TEE_PARAM_TYPE_NONE,
