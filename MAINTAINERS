@@ -39,6 +39,11 @@ R:	Ying-Chun Liu (PaulLiu) <paul.liu@linaro.org> [@grandpaul]
 S:	Maintained
 F:	core/arch/arm/plat-sunxi/
 
+AllWinner sun8i T113
+R:	Angelo Compagnucci <angelo.compagnucci@gmail.com> [@angeloc]
+S:	Maintained
+F:	core/arch/arm/plat-sunxi/
+
 AllWinner sun50i A64
 S:	Orphan
 F:	core/arch/arm/plat-sunxi/

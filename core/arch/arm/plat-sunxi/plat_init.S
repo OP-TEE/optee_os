@@ -44,5 +44,14 @@ FUNC plat_cpu_reset_early , :
 	orr     r0, r0, #ACTLR_SMP
 	write_actlr  r0
 
+#ifdef CFG_SUN8I_T113
+	/*
+	 * The boot ROM and the SPL leave CNTFRQ at 0 and only the secure
+	 * world can write it. The generic timer runs from the 24 MHz HOSC.
+	 */
+	mov_imm	r0, 24000000
+	write_cntfrq r0
+#endif
+
 	bx	lr
 END_FUNC plat_cpu_reset_early
