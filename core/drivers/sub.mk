@@ -104,7 +104,7 @@ srcs-$(CFG_SEMIHOSTING_CONSOLE) += semihosting_console.c
 srcs-$(CFG_FFA_CONSOLE) += ffa_console.c
 srcs-$(CFG_OPENEDGES_OMC) += openedges_omc.c
 srcs-$(CFG_SUNXI_SID) += sunxi_sid.c
-srcs-$(CFG_SUNXI_CE_TRNG) += sunxi_ce.c
+srcs-$(call cfg-one-enabled,CFG_SUNXI_CE_TRNG CFG_SUNXI_CE_CRYPTO_DRIVER) += sunxi_ce.c
 
 subdirs-y += crypto
 subdirs-$(CFG_BNXT_FW) += bnxt
