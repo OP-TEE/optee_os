@@ -81,6 +81,17 @@ int tee_otp_get_die_id(uint8_t *buffer, size_t len)
 	return 0;
 }
 
+static bool key_is_empty(const uint8_t *key)
+{
+	size_t i = 0;
+
+	for (i = 0; i < HW_UNIQUE_KEY_LENGTH; i++)
+		if (key[i])
+			return false;
+
+	return true;
+}
+
 TEE_Result tee_otp_get_hw_unique_key(struct tee_hw_unique_key *hwkey)
 {
 	return sunxi_sid_read_otp(&hwkey->data[0], HW_UNIQUE_KEY_LENGTH,
@@ -91,11 +102,21 @@ register_phys_mem_pgdir(MEM_AREA_IO_SEC, SUNXI_SID_BASE, SUNXI_SID_SIZE);
 
 static TEE_Result sunxi_sid_init(void)
 {
+	uint8_t key[HW_UNIQUE_KEY_LENGTH] = { };
+
 	sunxi_sid_base = (vaddr_t)core_mmu_get_va(SUNXI_SID_BASE,
 						  MEM_AREA_IO_SEC,
 						  SUNXI_SID_SIZE);
 	if (!sunxi_sid_base)
 		return TEE_ERROR_GENERIC;
+
+	/* A key that is not programmed reads as zeros */
+	if (!sunxi_sid_read_otp(key, sizeof(key), SUNXI_SID_HUK_REG) &&
+	    key_is_empty(key))
+		IMSG("WARNING (insecure configuration): %s",
+		     "HUK not programmed in the eFuse, using an all-zero HUK");
+
+	memzero_explicit(key, sizeof(key));
 
 	DMSG("sunxi sid init done");
 	return TEE_SUCCESS;
