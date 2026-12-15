@@ -58,6 +58,16 @@ CFG_TZDRAM_START ?= ($(CFG_SHMEM_START) - $(CFG_TZDRAM_SIZE))
 CFG_SUNXI_SID ?= y
 # PRNG seed from the secure Crypto Engine TRNG
 CFG_SUNXI_CE_TRNG ?= y
+# Hash, HMAC and ciphers on the secure Crypto Engine. Off by default: the
+# CE clocks and reset are shared, so Linux must not use its CE driver
+# (sun8i-ce) at the same time.
+CFG_SUNXI_CE_CRYPTO_DRIVER ?= n
+endif
+
+# The CE drivers know only the secure CE of the T113
+ifneq ($(PLATFORM_FLAVOR),sun8i_t113)
+$(call force,CFG_SUNXI_CE_TRNG,n,Only on sun8i_t113)
+$(call force,CFG_SUNXI_CE_CRYPTO_DRIVER,n,Only on sun8i_t113)
 endif
 
 ifeq ($(PLATFORM_FLAVOR),sun50i_a64)
