@@ -14,7 +14,7 @@ struct pas_device_ids {
 	uint32_t oem_id;
 	uint32_t model_id;
 	uint32_t jtag_id;
-	uint32_t serial_num;
+	uint64_t serial_num;
 };
 
 struct pas_fuse_hw_binding_info {

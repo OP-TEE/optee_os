@@ -139,7 +139,7 @@ static TEE_Result check_serial_binding(const struct pas_mbn *mbn,
 	if (matches)
 		return TEE_SUCCESS;
 
-	EMSG("PAS auth: serial number %#"PRIx32" not in metadata allow-list",
+	EMSG("PAS auth: serial number %#"PRIx64" not in metadata allow-list",
 	     ids->serial_num);
 	return TEE_ERROR_SECURITY;
 }
