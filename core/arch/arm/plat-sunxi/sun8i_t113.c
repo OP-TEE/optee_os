@@ -2,8 +2,8 @@
 /*
  * Copyright (c) 2026, Angelo Compagnucci <angelo.compagnucci@gmail.com>
  *
- * Allwinner T113 (R528) security setup: DRAM firewall and clock security
- * switches.
+ * Allwinner T113 (R528) security setup: DRAM firewall, clock security
+ * switches, and the security of the peripherals (SPC) and DMA channels.
  */
 
 #include <drivers/tzc380.h>
@@ -35,9 +35,17 @@
 #define R_PRCM_SEC_SWITCH	0x0290
 #define R_PRCM_SEC_SWITCH_NS	BIT(0)
 
+/* SPC: one set (non-secure) and one clear (secure) register per port */
+#define SPC_DECPORT_SET(n)	(0x04 + (n) * 0x10)
+#define SPC_NUM_PORTS		13
+#define DMA_SEC			0x20
+#define DMA_SEC_NS		GENMASK_32(15, 0)
+
 register_phys_mem_pgdir(MEM_AREA_IO_SEC, SUNXI_CCU_BASE, SUNXI_CCU_REG_SIZE);
 register_phys_mem_pgdir(MEM_AREA_IO_SEC, SUNXI_R_PRCM_BASE,
 			SUNXI_R_PRCM_REG_SIZE);
+register_phys_mem_pgdir(MEM_AREA_IO_SEC, SUNXI_SPC_BASE, SUNXI_SPC_REG_SIZE);
+register_phys_mem_pgdir(MEM_AREA_IO_SEC, SUNXI_DMA_BASE, SUNXI_DMA_REG_SIZE);
 
 static TEE_Result smc_init(void)
 {
@@ -86,6 +94,11 @@ driver_init(smc_init);
  * After reset, the PLL, bus clock and MBUS registers of the CCU and the
  * R_PRCM bus clocks accept only secure accesses. Open them to the normal
  * world: U-Boot and Linux drive the clocks.
+ *
+ * The SPC (secure peripheral control) and the DMA controller also start
+ * with every peripheral and DMA channel secure. They only check the
+ * accesses on chips with the secure boot eFuse burnt. Open them to the
+ * normal world too.
  */
 static TEE_Result sec_switch_init(void)
 {
@@ -93,12 +106,21 @@ static TEE_Result sec_switch_init(void)
 					       SUNXI_CCU_REG_SIZE);
 	vaddr_t r_prcm = (vaddr_t)phys_to_virt_io(SUNXI_R_PRCM_BASE,
 						  SUNXI_R_PRCM_REG_SIZE);
+	vaddr_t spc = (vaddr_t)phys_to_virt_io(SUNXI_SPC_BASE,
+					       SUNXI_SPC_REG_SIZE);
+	vaddr_t dma = (vaddr_t)phys_to_virt_io(SUNXI_DMA_BASE,
+					       SUNXI_DMA_REG_SIZE);
+	unsigned int i = 0;
 
-	if (!ccu || !r_prcm)
+	if (!ccu || !r_prcm || !spc || !dma)
 		panic();
 
 	io_write32(ccu + CCU_SEC_SWITCH, CCU_SEC_SWITCH_NS);
 	io_write32(r_prcm + R_PRCM_SEC_SWITCH, R_PRCM_SEC_SWITCH_NS);
+
+	for (i = 0; i < SPC_NUM_PORTS; i++)
+		io_write32(spc + SPC_DECPORT_SET(i), UINT32_MAX);
+	io_write32(dma + DMA_SEC, DMA_SEC_NS);
 
 	return TEE_SUCCESS;
 }
