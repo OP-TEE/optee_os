@@ -1061,8 +1061,8 @@ $(eval $(call cfg-enable-all-depends,CFG_REGULATOR_GPIO, \
 CFG_DRIVERS_SPI_MEM ?= n
 
 # When enabled, CFG_DRIVERS_SPI_NOR embeds a SPI-NOR flash core on top of
-# CFG_DRIVERS_SPI_MEM: JEDEC SFDP discovery with an ID table fallback, and
-# polled read, program and erase.
+# CFG_DRIVERS_SPI_MEM: JEDEC SFDP discovery, and polled read, program and
+# erase.
 #
 # CFG_SPI_NOR_EMBEDDED_TEST adds the SPI-NOR self tests to the core self tests
 # (xtest 1001): SFDP parsing, and NOR semantics on the flash partition

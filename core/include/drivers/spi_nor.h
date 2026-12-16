@@ -7,7 +7,6 @@
 #define __DRIVERS_SPI_NOR_H
 
 #include <drivers/spi_mem.h>
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <tee_api_types.h>
@@ -16,9 +15,10 @@
  * SPI-NOR flash core
  *
  * The core speaks JEDEC SPI-NOR commands over the spi-mem interface. It
- * discovers the flash geometry from the JEDEC SFDP tables, falling back to
- * a small JEDEC ID table for parts without SFDP. Devices are created with
- * spi_nor_probe() on a struct spi_mem.
+ * discovers the flash geometry from the JEDEC SFDP tables. A flash larger
+ * than 16 MiB is accessed with the 4-byte address opcodes its SFDP lists,
+ * never by changing its address mode; without them only its first 16 MiB
+ * are used. Devices are created with spi_nor_probe() on a struct spi_mem.
  *
  * All operations are polled and serialized by a per-device mutex, so they
  * must be called from thread context. Program and erase do not erase or
@@ -36,14 +36,12 @@
  * @size: Flash size in bytes
  * @page_size: Program page size in bytes, usually 256
  * @erase_size: Smallest erase unit in bytes, usually 4096
- * @has_sfdp: True if the geometry comes from SFDP, false if from the ID table
  */
 struct spi_nor_info {
 	uint8_t jedec_id[SPI_NOR_MAX_ID_LEN];
 	uint64_t size;
 	size_t page_size;
 	size_t erase_size;
-	bool has_sfdp;
 };
 
 struct spi_nor;

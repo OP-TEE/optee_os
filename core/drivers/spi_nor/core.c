@@ -39,7 +39,7 @@ static TEE_Result exec(struct spi_nor *nor, uint8_t opcode, bool has_addr,
 	};
 
 	if (has_addr) {
-		op.addr.nbytes = nor->addr_nbytes;
+		op.addr.nbytes = nor->geo.addr_nbytes;
 		op.addr.val = addr;
 	}
 
@@ -114,7 +114,7 @@ static TEE_Result read_locked(struct spi_nor *nor, uint64_t offs, void *buf,
 
 	while (len) {
 		n = MIN(len, max);
-		res = exec(nor, SPI_NOR_OP_READ, true, offs, 0,
+		res = exec(nor, nor->geo.read_opcode, true, offs, 0,
 			   SPI_MEM_DATA_IN, p, n);
 		if (res)
 			return res;
@@ -159,7 +159,7 @@ static TEE_Result program_chunk(struct spi_nor *nor, uint64_t offs,
 	if (res)
 		return res;
 
-	res = exec(nor, SPI_NOR_OP_PP, true, offs, 0, SPI_MEM_DATA_OUT,
+	res = exec(nor, nor->geo.pp_opcode, true, offs, 0, SPI_MEM_DATA_OUT,
 		   (void *)data, len);
 	if (res) {
 		/* The flash may have started programming anyway */
@@ -334,42 +334,12 @@ static TEE_Result identify(struct spi_nor *nor)
 		return TEE_ERROR_NOT_SUPPORTED;
 
 	res = spi_nor_sfdp_parse(sfdp_read, nor, &nor->geo);
-	if (!res) {
-		nor->info.has_sfdp = true;
-		return TEE_SUCCESS;
-	}
-	DMSG("SPI-NOR: no usable SFDP (%#"PRIx32"), trying ID table", res);
-
-	res = spi_nor_ids_lookup(nor->info.jedec_id, &nor->geo);
 	if (res) {
-		EMSG("SPI-NOR: unknown flash %02x %02x %02x",
+		EMSG("SPI-NOR: %02x %02x %02x: no usable SFDP (%#"PRIx32")",
 		     nor->info.jedec_id[0], nor->info.jedec_id[1],
-		     nor->info.jedec_id[2]);
+		     nor->info.jedec_id[2], res);
 		return TEE_ERROR_NOT_SUPPORTED;
 	}
-
-	return TEE_SUCCESS;
-}
-
-static TEE_Result set_addr_mode(struct spi_nor *nor)
-{
-	TEE_Result res = TEE_ERROR_GENERIC;
-
-	nor->addr_nbytes = 3;
-	if (nor->geo.size <= SPI_NOR_3B_ADDR_MAX)
-		return TEE_SUCCESS;
-
-	if (!nor->geo.addr4_capable) {
-		EMSG("SPI-NOR: %"PRIu64" bytes needs 4-byte addresses",
-		     nor->geo.size);
-		return TEE_ERROR_NOT_SUPPORTED;
-	}
-
-	res = cmd(nor, SPI_NOR_OP_EN4B);
-	if (res)
-		return res;
-
-	nor->addr_nbytes = 4;
 
 	return TEE_SUCCESS;
 }
@@ -384,7 +354,6 @@ TEE_Result spi_nor_probe(struct spi_mem *mem, struct spi_nor **out_nor)
 		return TEE_ERROR_OUT_OF_MEMORY;
 
 	nor->mem = mem;
-	nor->addr_nbytes = 3;
 	mutex_init(&nor->lock);
 
 	/*
@@ -394,8 +363,6 @@ TEE_Result spi_nor_probe(struct spi_mem *mem, struct spi_nor **out_nor)
 	res = spi_nor_wait_ready(nor, SPI_NOR_ERASE_TIMEOUT_US);
 	if (!res)
 		res = identify(nor);
-	if (!res)
-		res = set_addr_mode(nor);
 	if (res) {
 		free(nor);
 		return res;
@@ -407,10 +374,10 @@ TEE_Result spi_nor_probe(struct spi_mem *mem, struct spi_nor **out_nor)
 
 	STAILQ_INSERT_TAIL(&spi_nor_list, nor, link);
 
-	IMSG("SPI-NOR: %02x %02x %02x, %"PRIu64" KiB, %s",
+	IMSG("SPI-NOR: %02x %02x %02x, %"PRIu64" KiB, %"PRIu8"-byte addresses",
 	     nor->info.jedec_id[0], nor->info.jedec_id[1],
 	     nor->info.jedec_id[2], nor->info.size / 1024,
-	     nor->info.has_sfdp ? "SFDP" : "ID table");
+	     nor->geo.addr_nbytes);
 
 	*out_nor = nor;
 
