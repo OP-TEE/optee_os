@@ -6,10 +6,11 @@
 /*
  * Secure SPI-NOR flash of the QEMU virt machine run with
  * "-machine virt,secure=on,secure-spi=on": a PL022 SPI controller with a
- * 32 MiB W25Q256 flash on chip select 0, driven by line 0 of a dedicated
- * PL061, both mapped in the secure address space only. OP-TEE drives the
- * PL022 through the legacy spi-mem adapter and declares the flash
- * partitions here, as a secure DT would.
+ * Winbond W25Q flash on chip select 0, driven by line 0 of a dedicated
+ * PL061, both mapped in the secure address space only. The flash size and
+ * address mode come from its SFDP. OP-TEE drives the PL022 through the
+ * legacy spi-mem adapter and declares the flash partitions here, as a
+ * secure DT would.
  */
 
 #include <drivers/pl022_spi.h>
@@ -30,7 +31,6 @@
 #define QEMU_SPI_SPEED_HZ	12000000
 
 /* Last 128 KiB of the flash, for the SPI-NOR self tests */
-#define QEMU_SPI_NOR_TEST_OFFSET	0x1fe0000
 #define QEMU_SPI_NOR_TEST_SIZE		0x20000
 
 register_phys_mem_pgdir(MEM_AREA_IO_SEC, QEMU_SPI_BASE, PL022_REG_SIZE);
@@ -41,9 +41,13 @@ static struct pl022_data spi;
 
 static TEE_Result add_partitions(struct spi_nor *nor)
 {
+	struct spi_nor_info info = { };
+
+	spi_nor_get_info(nor, &info);
+
 	if (IS_ENABLED(CFG_SPI_NOR_EMBEDDED_TEST))
 		return spi_nor_add_partition(nor, "spi-nor-test",
-					     QEMU_SPI_NOR_TEST_OFFSET,
+					     info.size - QEMU_SPI_NOR_TEST_SIZE,
 					     QEMU_SPI_NOR_TEST_SIZE, NULL);
 
 	return TEE_SUCCESS;
