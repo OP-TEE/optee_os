@@ -17,7 +17,12 @@
  */
 TEE_Result provision_commit_rollback(void)
 {
-	TEE_Result res = tme_update_rollback_version();
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	/* TEMP, remove: irreversible, so log before asking the TME */
+	IMSG("TMPDBG: arb: requesting anti-rollback commit");
+	res = tme_update_rollback_version();
+	IMSG("TMPDBG: arb: TME update rollback version res %#"PRIx32, res);
 
 	if (res != TEE_SUCCESS)
 		EMSG("Anti-rollback update failed: %#"PRIx32, res);

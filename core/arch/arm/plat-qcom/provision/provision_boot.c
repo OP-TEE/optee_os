@@ -149,10 +149,13 @@ static TEE_Result execute_provisioning(void)
 			goto out;
 	}
 
-	IMSG("TMPDBG: calling provisioning backend"); /* TEMP, remove */
+	IMSG("TMPDBG: calling provisioning backend, len %#zx arb %d",
+	     (size_t)CFG_SEC_ELF_DDR_SIZE,
+	     IS_ENABLED(CFG_QCOM_TME_ARB)); /* TEMP, remove */
 	res = PROVISION_EXECUTE(&PROVISION_BACKEND, snapshot,
 				CFG_SEC_ELF_DDR_SIZE, &fuses_blown);
-	IMSG("TMPDBG: provisioning backend returned %#"PRIx32, res); /* TEMP, remove */
+	IMSG("TMPDBG: provisioning backend returned %#"PRIx32" blown=%d",
+	     res, fuses_blown); /* TEMP, remove */
 
 out:
 	IMSG("TMPDBG: provisioning result %#"PRIx32" blown=%d", res,
