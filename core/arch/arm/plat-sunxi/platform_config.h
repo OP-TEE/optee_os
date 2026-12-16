@@ -82,6 +82,9 @@
 #define SUNXI_SID_SIZE		0x1000
 #define SUNXI_CE_S_BASE		0x03040800
 #define SUNXI_CE_S_SIZE		0x800
+/* Non-secure DRAM: everything below OP-TEE */
+#define SUNXI_DRAM_NS_BASE	CFG_DRAM_BASE
+#define SUNXI_DRAM_NS_SIZE	(CFG_TZDRAM_START - CFG_DRAM_BASE)
 #endif
 
 #if defined(PLATFORM_FLAVOR_sun50i_a64)
