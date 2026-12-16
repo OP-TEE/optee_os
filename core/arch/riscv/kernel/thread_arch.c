@@ -96,9 +96,26 @@ static void thread_lazy_save_ns_vfp(void)
 	struct thread_ctx *thr = threads + thread_get_id();
 
 	thr->vfp_state.ns_saved = 0;
-	vfp_lazy_save_state_init(&thr->vfp_state.ns);
+	/* With CFG_RISCV_MONITOR_VFP the monitor keeps the REE's registers */
+	if (IS_ENABLED(CFG_RISCV_MONITOR_VFP))
+		vfp_disable();
+	else
+		vfp_lazy_save_state_init(&thr->vfp_state.ns);
 #endif /*CFG_WITH_VFP*/
 }
+
+#ifdef CFG_WITH_VFP
+/* Force-save the REE copy of @units, unless the monitor keeps it */
+static void thread_save_ns_vfp(struct thread_ctx *thr, uint32_t units)
+{
+	if (IS_ENABLED(CFG_RISCV_MONITOR_VFP))
+		return;
+
+	units &= ~thr->vfp_state.ns_saved;
+	thr->vfp_state.ns_saved |= vfp_lazy_save(&thr->vfp_state.ns, units,
+						 true /*force*/);
+}
+#endif /*CFG_WITH_VFP*/
 
 static void thread_lazy_restore_ns_vfp(void)
 {
@@ -117,7 +134,9 @@ static void thread_lazy_restore_ns_vfp(void)
 		tuv->saved = true;
 	}
 
-	vfp_lazy_restore_state(&thr->vfp_state.ns, thr->vfp_state.ns_saved);
+	if (!IS_ENABLED(CFG_RISCV_MONITOR_VFP))
+		vfp_lazy_restore_state(&thr->vfp_state.ns,
+				       thr->vfp_state.ns_saved);
 #endif /*CFG_WITH_VFP*/
 }
 
@@ -564,12 +583,17 @@ static void set_ctx_regs(struct thread_ctx_regs *regs, unsigned long a0,
 #ifdef CFG_WITH_VFP
 #if defined(CFG_RISCV_ISA_V)
 /*
- * The REE kernel buffers are allocated once at boot; the domain switch is
- * then free of allocation and has no failure path.
+ * Set the vector context size at boot. The REE kernel buffers are allocated
+ * here too, so the domain switch is free of allocation and has no failure
+ * path; none are needed when the monitor keeps the REE's registers.
  */
 static TEE_Result riscv_vector_alloc(void)
 {
 	size_t n = 0;
+
+	vfp_init_vector_size();
+	if (IS_ENABLED(CFG_RISCV_MONITOR_VFP))
+		return TEE_SUCCESS;
 
 	for (n = 0; n < CFG_NUM_THREADS; n++) {
 		if (!vfp_alloc_vector_context(&threads[n].vfp_state.ns))
@@ -593,10 +617,7 @@ uint32_t thread_kernel_enable_vfp(void)
 	 * vfp_enable() turns on every unit: force-save each REE unit not yet
 	 * saved, as one lazily disabled still holds live registers.
 	 */
-	thr->vfp_state.ns_saved |=
-		vfp_lazy_save(&thr->vfp_state.ns,
-			      VFP_UNIT_ALL & ~thr->vfp_state.ns_saved,
-			      true /*force*/);
+	thread_save_ns_vfp(thr, VFP_UNIT_ALL);
 
 	/*
 	 * Flush a pending TA's lazily disabled context before the units are
@@ -632,7 +653,6 @@ bool thread_user_enable_vfp(struct thread_user_vfp_state *uvfp)
 	uint32_t unit = vfp_fault_unit();
 	uint32_t restore = 0;
 	uint32_t restored = 0;
-	uint32_t save = 0;
 
 	assert(uvfp);
 	assert(thread_get_exceptions() & THREAD_EXCP_FOREIGN_INTR);
@@ -646,9 +666,7 @@ bool thread_user_enable_vfp(struct thread_user_vfp_state *uvfp)
 		restore = vfp_state_units(&uvfp->vfp);
 
 	/* Save the REE copy of each unit about to be clobbered, once */
-	save = (unit | restore) & ~thr->vfp_state.ns_saved;
-	thr->vfp_state.ns_saved |=
-		vfp_lazy_save(&thr->vfp_state.ns, save, true);
+	thread_save_ns_vfp(thr, unit | restore);
 
 	/* Flush a different TA's pending context before taking the unit. */
 	if (uvfp != tuv && tuv && tuv->lazy_saved && !tuv->saved) {

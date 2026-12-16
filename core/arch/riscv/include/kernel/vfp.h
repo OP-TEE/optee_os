@@ -145,6 +145,12 @@ void vfp_clear_unit_regs(uint32_t units);
 
 #if defined(CFG_RISCV_ISA_V)
 /*
+ * vfp_init_vector_size() - Set the vector context size from vlenb, at boot
+ *			    once check_build_isa() has confirmed V
+ */
+void vfp_init_vector_size(void);
+
+/*
  * vfp_init_per_cpu() - Per-hart init: once the vector context size is set by
  *			the first allocation, panic if this hart's vlenb differs
  */
@@ -163,6 +169,10 @@ bool vfp_alloc_vector_context(struct vfp_state *state);
  */
 void vfp_free_vector_context(struct vfp_state *state);
 #else
+static inline void vfp_init_vector_size(void)
+{
+}
+
 static inline void vfp_init_per_cpu(void)
 {
 }

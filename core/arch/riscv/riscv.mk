@@ -173,6 +173,12 @@ endif
 CFG_RISCV_ISA_V ?= n
 $(eval $(call cfg-depends-all,CFG_RISCV_ISA_V,CFG_WITH_VFP))
 
+# The M-mode monitor switches the FP and vector registers itself on each
+# domain switch (OpenSBI 1.9 and later), so OP-TEE leaves the REE's alone.
+# Leave off with a monitor that shares them, such as OpenSBI 1.8.
+CFG_RISCV_MONITOR_VFP ?= n
+$(eval $(call cfg-depends-all,CFG_RISCV_MONITOR_VFP,CFG_WITH_VFP))
+
 rv64-platform-cflags += -mcmodel=$(riscv-platform-mcmodel)
 rv64-platform-cflags += -march=$(riscv-isa) -mabi=$(riscv-abi)
 rv64-platform-cflags += -Wno-missing-include-dirs

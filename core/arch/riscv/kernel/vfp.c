@@ -120,6 +120,15 @@ uint32_t vfp_lazy_save(struct vfp_state *state, uint32_t units, bool force)
  */
 static size_t vec_ctx_size;
 
+void vfp_init_vector_size(void)
+{
+	if (!vec_ctx_size) {
+		vec_ctx_size = riscv_vector_state_size();
+		DMSG("Vector context switching enabled, %zu bytes a context",
+		     vec_ctx_size);
+	}
+}
+
 void vfp_init_per_cpu(void)
 {
 	if (vec_ctx_size && riscv_vector_state_size() != vec_ctx_size)
@@ -131,12 +140,7 @@ bool vfp_alloc_vector_context(struct vfp_state *state)
 	if (state->vregs)
 		return true;
 
-	if (!vec_ctx_size) {
-		vec_ctx_size = riscv_vector_state_size();
-		DMSG("Vector context switching enabled, %zu bytes a context",
-		     vec_ctx_size);
-	}
-
+	vfp_init_vector_size();
 	state->vregs = memalign(__alignof__(long), vec_ctx_size);
 	if (!state->vregs)
 		return false;
