@@ -527,6 +527,7 @@ void core_mmu_set_discovered_nsec_ddr(struct core_mmu_phys_mem *start,
 		case MEM_AREA_EXT_DT:
 		case MEM_AREA_MANIFEST_DT:
 		case MEM_AREA_RAM_NSEC:
+		case MEM_AREA_RAM_NSEC_RO:
 		case MEM_AREA_RES_VASPACE:
 		case MEM_AREA_SHM_VASPACE:
 		case MEM_AREA_PROTMEM_VASPACE:
@@ -910,10 +911,13 @@ uint32_t core_mmu_type_to_attr(enum teecore_memtypes t)
 		return attr | TEE_MATTR_SECURE | TEE_MATTR_PRW | noncache;
 	case MEM_AREA_RAM_NSEC:
 		return attr | TEE_MATTR_PRW | cached;
+	case MEM_AREA_RAM_NSEC_RO:
+		return attr | TEE_MATTR_PR | cached;
 	case MEM_AREA_RAM_SEC:
 		return attr | TEE_MATTR_SECURE | TEE_MATTR_PRW | cached;
 	case MEM_AREA_SEC_RAM_OVERALL:
 		return attr | TEE_MATTR_SECURE | TEE_MATTR_PRW | tagged;
+	case MEM_AREA_RAM_SEC_RO:
 	case MEM_AREA_ROM_SEC:
 		return attr | TEE_MATTR_SECURE | TEE_MATTR_PR | cached;
 	case MEM_AREA_RES_VASPACE:
@@ -1628,7 +1632,9 @@ static void check_mem_map(struct memory_map *mem_map)
 		case MEM_AREA_MANIFEST_DT:
 		case MEM_AREA_TRANSFER_LIST:
 		case MEM_AREA_RAM_SEC:
+		case MEM_AREA_RAM_SEC_RO:
 		case MEM_AREA_RAM_NSEC:
+		case MEM_AREA_RAM_NSEC_RO:
 		case MEM_AREA_ROM_SEC:
 		case MEM_AREA_RES_VASPACE:
 		case MEM_AREA_SHM_VASPACE:
