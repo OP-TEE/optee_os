@@ -613,8 +613,8 @@ static inline bool core_mmu_is_shm_cached(void)
  *
  * Drops one user of the mapping, which is removed with its last user.
  * The other entries of the memory map have no users: they are left as they
- * are and TEE_SUCCESS is returned. The virtual address space of a mapping is
- * only given back if it was the last one added, see core_mmu_add_mapping().
+ * are and TEE_SUCCESS is returned. The virtual address range of a removed
+ * mapping is used again by later mappings.
  *
  * See core_mmu_add_mapping() for what the caller must ensure.
  *
@@ -638,9 +638,8 @@ TEE_Result core_mmu_remove_mapping(enum teecore_memtypes type, void *addr,
  * last one: it stays mapped until each call that returned a pointer into it
  * has a matching core_mmu_remove_mapping().
  *
- * The virtual address space comes from MEM_AREA_RES_VASPACE in the order of
- * the calls and is only given back for the mapping added last, so mappings
- * should be removed in the reverse order.
+ * The virtual address range comes from MEM_AREA_RES_VASPACE: the free range
+ * with the lowest address that is large enough.
  *
  * The functions don't serialize: the caller must make sure that
  * core_mmu_add_mapping() and core_mmu_remove_mapping() aren't called
