@@ -187,7 +187,9 @@ TEE_Result sw_crypto_acipher_gen_rsa_key(struct rsa_keypair *key,
 	/* Generate a temporary RSA key */
 	ltc_res = rsa_make_key_bn_e(NULL, find_prng("prng_crypto"),
 				    key_size / 8, key->e, &ltc_tmp_key);
-	if (ltc_res != CRYPT_OK) {
+	if (ltc_res == CRYPT_MEM) {
+		res = TEE_ERROR_OUT_OF_MEMORY;
+	} else if (ltc_res != CRYPT_OK) {
 		res = TEE_ERROR_BAD_PARAMETERS;
 	} else if ((size_t)mp_count_bits(ltc_tmp_key.N) != key_size) {
 		rsa_free(&ltc_tmp_key);
@@ -239,6 +241,9 @@ static TEE_Result rsadorep(rsa_key *ltc_key, const uint8_t *src,
 	case CRYPT_INVALID_PACKET:
 		EMSG("rsa_exptmod() returned %d", ltc_res);
 		res = TEE_ERROR_BAD_PARAMETERS;
+		goto out;
+	case CRYPT_MEM:
+		res = TEE_ERROR_OUT_OF_MEMORY;
 		goto out;
 	case CRYPT_OK:
 		break;
@@ -409,6 +414,9 @@ TEE_Result sw_crypto_acipher_rsaes_decrypt(uint32_t algo,
 		EMSG("rsa_decrypt_key_ex() returned %d", ltc_res);
 		res = TEE_ERROR_BAD_PARAMETERS;
 		goto out;
+	case CRYPT_MEM:
+		res = TEE_ERROR_OUT_OF_MEMORY;
+		goto out;
 	case CRYPT_OK:
 		break;
 	default:
@@ -506,6 +514,9 @@ TEE_Result sw_crypto_acipher_rsaes_encrypt(uint32_t algo,
 	case CRYPT_PK_INVALID_SIZE:
 		EMSG("rsa_encrypt_key_ex() returned %d", ltc_res);
 		res = TEE_ERROR_BAD_PARAMETERS;
+		goto out;
+	case CRYPT_MEM:
+		res = TEE_ERROR_OUT_OF_MEMORY;
 		goto out;
 	case CRYPT_OK:
 		break;
@@ -608,6 +619,10 @@ TEE_Result sw_crypto_acipher_rsassa_sign(uint32_t algo, struct rsa_keypair *key,
 
 	*sig_len = ltc_sig_len;
 
+	if (ltc_res == CRYPT_MEM) {
+		res = TEE_ERROR_OUT_OF_MEMORY;
+		goto err;
+	}
 	if (ltc_res != CRYPT_OK) {
 		res = TEE_ERROR_BAD_PARAMETERS;
 		goto err;
