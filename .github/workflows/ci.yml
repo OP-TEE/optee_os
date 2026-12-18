@@ -395,6 +395,8 @@ jobs:
               _make PLATFORM=virt CFG_RISCV_ISA_ZICBOM=y
               _make PLATFORM=virt CFG_RISCV_FPU=y CFG_RISCV_ISA_V=y
               _make PLATFORM=virt COMPILER=clang
+              _make PLATFORM=virt CFG_TEE_CORE_LOG_LEVEL=0 CFG_TEE_CORE_DEBUG=n CFG_TEE_TA_LOG_LEVEL=0 CFG_DEBUG_INFO=n
+              _make PLATFORM=virt CFG_TEE_CORE_LOG_LEVEL=0 CFG_TEE_CORE_DEBUG=n CFG_TEE_TA_LOG_LEVEL=0 CFG_DEBUG_INFO=n COMPILER=clang
               _make PLATFORM=virt CFG_CORE_ASLR=n CFG_TA_ASLR=n
               _make PLATFORM=virt CFG_CORE_ASLR=n CFG_TA_ASLR=n COMPILER=clang
               _make PLATFORM=virt CFG_RISCV_ISA_SVPBMT=y CFG_RISCV_ISA_SVINVAL=y

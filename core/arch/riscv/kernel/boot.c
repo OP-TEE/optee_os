@@ -297,7 +297,7 @@ void boot_init_primary_late(unsigned long fdt,
 
 void __weak boot_init_primary_runtime(void)
 {
-	size_t pos = get_core_pos();
+	size_t pos __maybe_unused = get_core_pos();
 
 	/* The primary CPU is always indexed by 0 */
 	assert(pos == 0);
@@ -338,7 +338,7 @@ void __weak boot_init_primary_final(void)
 
 static void init_secondary_helper(void)
 {
-	size_t pos = get_core_pos();
+	size_t pos __maybe_unused = get_core_pos();
 
 	IMSG("Secondary CPU%zu (hart%"PRIu32") initializing",
 	     pos, thread_get_hartid());
