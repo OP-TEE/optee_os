@@ -13,6 +13,7 @@
 #include <trace.h>
 
 #include "ce_bam.h"
+#include "gpce_icb.h"
 #include "hash.h"
 
 static const uint32_t sha256_initial_state[] = {
@@ -141,6 +142,22 @@ static TEE_Result sha_cmn_release_resources(struct ce_sha_ctx *c)
 	return cleanup_ret;
 }
 
+/* Release the CE resources and the interconnect vote held with them. */
+static TEE_Result sha_cmn_release_context(struct ce_sha_ctx *c)
+{
+	bool has_icb_ref = c->ce_ctx;
+	TEE_Result ret = sha_cmn_release_resources(c);
+	TEE_Result vote_ret = TEE_SUCCESS;
+
+	if (has_icb_ref)
+		vote_ret = gpce_icb_vote_put();
+
+	if (ret)
+		return ret;
+
+	return vote_ret;
+}
+
 TEE_Result sha_cmn_ce_cleanup(struct qce_hash_state *me)
 {
 	struct ce_sha_ctx *c = NULL;
@@ -149,7 +166,7 @@ TEE_Result sha_cmn_ce_cleanup(struct qce_hash_state *me)
 	ret = qce_hash_get_sha_ctx(me, &c);
 	if (ret)
 		return TEE_ERROR_BAD_STATE;
-	ret = sha_cmn_release_resources(c);
+	ret = sha_cmn_release_context(c);
 	free(me->ctx);
 	me->ctx = NULL;
 	me->ctx_sz = 0;
@@ -175,6 +192,8 @@ TEE_Result sha_cmn_ce_init(struct qce_hash_state *me)
 {
 	struct ce_sha_ctx *c = NULL;
 	TEE_Result ret = TEE_SUCCESS;
+	bool has_icb_ref = false;
+	bool icb_voted = false;
 
 	mutex_lock(&qce_mutex);
 	if (!me->ctx || me->ctx_sz != sizeof(struct ce_sha_ctx)) {
@@ -189,17 +208,27 @@ TEE_Result sha_cmn_ce_init(struct qce_hash_state *me)
 		me->ctx_sz = sizeof(struct ce_sha_ctx);
 	} else {
 		c = me->ctx;
+		has_icb_ref = c->ce_ctx;
 		ret = sha_cmn_release_resources(c);
 		memset(c, 0, sizeof(*c));
-		if (ret)
+		if (ret) {
+			if (has_icb_ref)
+				(void)gpce_icb_vote_put();
 			goto out;
+		}
 	}
 
 	c = me->ctx;
+	if (!has_icb_ref) {
+		ret = gpce_icb_vote_get();
+		if (ret)
+			goto out;
+		icb_voted = true;
+	}
 	c->ce_ctx = ce_hal_new();
 	if (!c->ce_ctx) {
 		ret = TEE_ERROR_OUT_OF_MEMORY;
-		goto out;
+		goto err;
 	}
 
 	ret = ce_hal_init(c->ce_ctx, true /* little_endian */);
@@ -226,6 +255,8 @@ TEE_Result sha_cmn_ce_init(struct qce_hash_state *me)
 	goto out;
 err:
 	sha_cmn_release_resources(c);
+	if (has_icb_ref || icb_voted)
+		(void)gpce_icb_vote_put();
 out:
 	mutex_unlock(&qce_mutex);
 	return ret;
@@ -238,6 +269,7 @@ TEE_Result sha_cmn_ce_copy(struct qce_hash_state *dest,
 	struct ce_sha_ctx *src_inner_ctx = NULL;
 	struct ce_sha_ctx *dest_inner_ctx = NULL;
 	TEE_Result ret = TEE_SUCCESS;
+	bool dest_has_icb_ref = false;
 
 	ret = qce_hash_get_sha_ctx(dest, &dest_inner_ctx);
 	if (ret)
@@ -268,9 +300,23 @@ TEE_Result sha_cmn_ce_copy(struct qce_hash_state *dest,
 			goto err;
 	}
 
+	dest_has_icb_ref = dest_inner_ctx->ce_ctx;
 	ret = sha_cmn_release_resources(dest_inner_ctx);
-	if (ret)
+	if (ret) {
+		if (dest_has_icb_ref)
+			(void)gpce_icb_vote_put();
 		goto err;
+	}
+
+	/* Each CE context owns one interconnect vote reference. */
+	if (new_inner_ctx.ce_ctx && !dest_has_icb_ref) {
+		ret = gpce_icb_vote_get();
+		if (ret)
+			goto err;
+	} else if (!new_inner_ctx.ce_ctx && dest_has_icb_ref) {
+		(void)gpce_icb_vote_put();
+	}
+
 	/* Transfer ownership of the independently cloned resources to dest. */
 	*dest_inner_ctx = new_inner_ctx;
 	return TEE_SUCCESS;

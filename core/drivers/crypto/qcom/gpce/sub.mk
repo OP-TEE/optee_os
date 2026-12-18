@@ -8,4 +8,5 @@ srcs-$(CFG_QCOM_GPCE_HASH) += sha_hw_cmn.c
 srcs-$(CFG_QCOM_GPCE_HASH) += ce_hal.c
 srcs-$(CFG_QCOM_GPCE_HASH) += bam.c
 srcs-$(CFG_QCOM_GPCE_HASH) += ce_bam.c
+srcs-$(CFG_QCOM_GPCE_ICB) += gpce_icb.c
 srcs-$(CFG_QCOM_GPCE_HASH) += util_blkbuf.c

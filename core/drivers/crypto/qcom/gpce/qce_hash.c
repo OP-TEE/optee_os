@@ -194,4 +194,9 @@ static TEE_Result qce_hash_driver_init(void)
 	return res;
 }
 
+#ifdef CFG_QCOM_GPCE_ICB
+/* The ICB driver must be up before the first interconnect vote. */
+driver_init_late(qce_hash_driver_init);
+#else
 driver_init(qce_hash_driver_init);
+#endif
