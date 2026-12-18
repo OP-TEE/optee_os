@@ -3,7 +3,9 @@
  * Copyright (c) 2025, Linaro Limited
  */
 
+#include <kernel/mutex.h>
 #include <kernel/transfer_list.h>
+#include <mm/core_memprot.h>
 #include <mm/core_mmu.h>
 #include <mm/phys_mem.h>
 #include <pta_invoke_tests.h>
@@ -19,6 +21,11 @@
 #define TEST_TE1_ID		0xf000
 #define TEST_TE2_ID		0xf0f0
 #define TEST_TE3_ID		0xff00
+
+/* Translation blocks tried for free pages at their boundary */
+#define TEST_BLOCK_TRIES	16
+
+static struct mutex test_mu = MUTEX_INITIALIZER;
 
 static const char test_str1[] = "first added entry";
 static const char test_str2[] = "second added entry";
@@ -234,12 +241,123 @@ free_tl:
 	return ret;
 }
 
+/*
+ * Reserve the three pages below and the page above a translation block
+ * boundary in the TA pool, so that a transfer list can be placed to end
+ * just before or just after the boundary. Returns the boundary or 0.
+ */
+static paddr_t alloc_at_block_end(tee_mm_entry_t **mm)
+{
+	tee_mm_entry_t *probe = NULL;
+	paddr_t b = 0;
+	unsigned int n = 0;
+
+	probe = phys_mem_ta_alloc(SMALL_PAGE_SIZE);
+	if (!probe)
+		return 0;
+	b = ROUNDUP(tee_mm_get_smem(probe) + 3 * SMALL_PAGE_SIZE,
+		    CORE_MMU_PGDIR_SIZE);
+	tee_mm_free(probe);
+
+	for (n = 0; n < TEST_BLOCK_TRIES; n++, b += CORE_MMU_PGDIR_SIZE) {
+		*mm = phys_mem_alloc2(b - 3 * SMALL_PAGE_SIZE,
+				      4 * SMALL_PAGE_SIZE);
+		if (*mm)
+			return b;
+	}
+
+	return 0;
+}
+
+/*
+ * Create a list at @pa, then find it again with transfer_list_map() and
+ * unmap it, as the boot path does with the list from the previous boot
+ * stage.
+ */
+static TEE_Result transfer_list_map_test(paddr_t pa, size_t max_size,
+					 size_t data_size)
+{
+	struct transfer_list_header *tl = NULL;
+	struct transfer_list_entry *tl_e = NULL;
+	TEE_Result ret = TEE_SUCCESS;
+
+	tl = transfer_list_init(pa, max_size);
+	if (!tl)
+		return TEE_ERROR_GENERIC;
+	if (data_size &&
+	    !transfer_list_add(tl, TEST_TE1_ID, data_size, NULL)) {
+		transfer_list_unmap_nosync(tl);
+		return TEE_ERROR_GENERIC;
+	}
+	transfer_list_unmap_sync(tl);
+
+	tl = transfer_list_map(pa);
+	if (!tl)
+		return TEE_ERROR_GENERIC;
+	if (tl->max_size != max_size)
+		ret = TEE_ERROR_CORRUPT_OBJECT;
+	if (data_size) {
+		tl_e = transfer_list_find(tl, TEST_TE1_ID);
+		if (!tl_e || tl_e->data_size != data_size)
+			ret = TEE_ERROR_CORRUPT_OBJECT;
+	}
+	transfer_list_unmap_nosync(tl);
+
+	if (phys_to_virt(pa, MEM_AREA_TRANSFER_LIST, 1))
+		ret = TEE_ERROR_GENERIC;
+
+	return ret;
+}
+
+/*
+ * The first two lists start off a page boundary and end less than a page
+ * before a translation block boundary: a page mapped from their start, or
+ * their size rounded up to pages, reaches into the next block while the
+ * list itself does not. The last list starts a page below the boundary
+ * and its used part crosses it, so checking it through a mapping of its
+ * first page reads past the block that page is in.
+ */
+static TEE_Result transfer_list_map_tests(void)
+{
+	TEE_Result ret = TEE_SUCCESS;
+	tee_mm_entry_t *mm = NULL;
+	paddr_t b = 0;
+
+	b = alloc_at_block_end(&mm);
+	if (!b) {
+		IMSG("No free pages at a translation block boundary, skipped");
+		return TEE_SUCCESS;
+	}
+
+	ret = transfer_list_map_test(b - SMALL_PAGE_SIZE / 2,
+				     TEST_TL_MAX_SIZE, 0);
+	if (!ret)
+		ret = transfer_list_map_test(b - 5 * SMALL_PAGE_SIZE / 2,
+					     2 * SMALL_PAGE_SIZE + 1024,
+					     SMALL_PAGE_SIZE);
+	if (!ret)
+		ret = transfer_list_map_test(b - SMALL_PAGE_SIZE,
+					     2 * SMALL_PAGE_SIZE,
+					     SMALL_PAGE_SIZE);
+
+	tee_mm_free(mm);
+	return ret;
+}
+
 /* Exported entrypoint for transfer_list tests */
 TEE_Result core_transfer_list_tests(uint32_t nParamTypes __unused,
 				    TEE_Param pParams[TEE_NUM_PARAMS] __unused)
 {
-	if (transfer_list_tests())
-		return TEE_ERROR_GENERIC;
+	TEE_Result ret = TEE_SUCCESS;
 
-	return TEE_SUCCESS;
+	/*
+	 * core_mmu_add_mapping() must not run concurrently and the tests
+	 * map lists with it, so serialize sessions running them.
+	 */
+	mutex_lock(&test_mu);
+	if (transfer_list_tests() || transfer_list_map_tests())
+		ret = TEE_ERROR_GENERIC;
+	mutex_unlock(&test_mu);
+
+	return ret;
 }
