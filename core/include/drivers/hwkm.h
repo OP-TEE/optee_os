@@ -17,6 +17,7 @@
 
 enum hwkm_key_destination {
 	HWKM_KEY_DEST_KM_MASTER = 0,
+	HWKM_KEY_DEST_ICE_SLAVE = 2,    /* ICE slave */
 };
 
 enum hwkm_key_security_lvl {
@@ -257,27 +258,23 @@ static inline TEE_Result hwkm_to_optee(int rc)
 
 struct hwkm_handle;
 
-struct hwkm_drv_ctx {
-	vaddr_t base;
-	struct mutex hwkm_lock; /* Serializes all HWKM operations. */
-	bool hwkm_huk_ready;
-	uint8_t hwkm_huk[HWKM_MAX_KEY_SIZE];
-	bool initialized;
-};
-
-struct hwkm_drv_ctx *hwkm_get_context(void);
+/*
+ * hwkm_mutex_lock() - Obtain a mutex lock to serialize HWKM transactions
+ *
+ * Serialize transactions dispatched to the HWKM block. This lock must be taken
+ * before calling hwkm_run_transaction*() or hwkm_run_cmd_queue() to guarantee
+ * serialization of the transactions dispatched to HWKM.
+ */
+void hwkm_mutex_lock(void);
 
 /*
- * struct hwkm_transaction - queued HWKM command and response.
- * @cmd: Command to submit.
- * @rsp: Response filled by the driver.
- * @hdl: Owning handle when the transaction is queued.
- * @link: Queue link.
+ * hwkm_mutex_unlock() - Release the HWKM mutex lock
  *
- * A transaction contains one HWKM command and its corresponding response.
- * Transactions are queued on a handle and executed in FIFO order by
- * hwkm_run_cmd_queue().
+ * Users of hwkm_run_transaction*() or hwkm_run_cmd_queue() must call this
+ * function to release the lock once all HWKM transactions have been dispatched.
  */
+void hwkm_mutex_unlock(void);
+
 struct hwkm_transaction {
 	struct hwkm_cmd cmd;
 	struct hwkm_rsp rsp;
@@ -317,7 +314,9 @@ STAILQ_HEAD(hwkm_transaction_queue, hwkm_transaction);
  *	hwkm_handle_init(&h, HWKM_KEY_DEST_KM_MASTER);
  *	hwkm_enqueue(&h, &t_kdf);
  *	hwkm_enqueue(&h, &t_clear);
+ *	hwkm_mutex_lock();
  *	hwkm_run_cmd_queue(&h);
+ *	hwkm_mutex_unlock();
  *
  * The responses are returned in t_kdf.rsp and t_clear.rsp.
  */
@@ -345,6 +344,9 @@ int hwkm_run_cmd_queue(struct hwkm_handle *hdl);
  * Convenience wrapper around hwkm_handle_init() + hwkm_enqueue_many() +
  * hwkm_run_cmd_queue(). Use when all transactions target the same destination
  * and no handle needs to survive the call.
+ *
+ * MUST guard with hwkm_mutex_*lock() APIs to ensure transactions dispatched
+ * to HWKM hardware are serialized.
  *
  * Return: HWKM_SUCCESS on success, or a HWKM_ERR_* code on failure.
  */
