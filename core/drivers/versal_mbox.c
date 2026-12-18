@@ -29,14 +29,14 @@ TEE_Result versal_mbox_open(uint32_t local, uint32_t remote,
 
 	mutex_init(&ipi->lock);
 
-	return mbox_request_channel(ctrl, args, ARRAY_SIZE(args), &ipi->chan);
+	return mbox_acquire_channel(ctrl, args, ARRAY_SIZE(args), &ipi->chan);
 }
 
 TEE_Result versal_mbox_close(struct versal_ipi *ipi)
 {
 	assert(ipi && ipi->chan);
 
-	mbox_free_channel(ipi->chan);
+	mbox_release_channel(ipi->chan);
 	ipi->chan = NULL;
 
 	return TEE_SUCCESS;

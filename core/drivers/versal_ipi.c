@@ -249,10 +249,10 @@ static TEE_Result versal_mbox_read_rsp(struct versal_chan *ipi,
 	return TEE_SUCCESS;
 }
 
-static TEE_Result versal_ipi_request_channel(struct mbox_controller *ctrl __unused,
-					     const uint32_t *args,
-					     size_t args_count,
-					     struct mbox_chan **chan)
+static TEE_Result
+versal_ipi_acquire_channel(struct mbox_controller *ctrl __unused,
+			   const uint32_t *args, size_t args_count,
+			   struct mbox_chan **chan)
 {
 	struct versal_chan *ipi = NULL;
 	uint32_t local = 0;
@@ -344,7 +344,7 @@ out:
 	return ret;
 }
 
-static void versal_ipi_free_channel(struct mbox_chan *chan)
+static void versal_ipi_release_channel(struct mbox_chan *chan)
 {
 	struct versal_chan *ipi = container_of(chan, struct versal_chan, chan);
 
@@ -352,8 +352,8 @@ static void versal_ipi_free_channel(struct mbox_chan *chan)
 }
 
 static const struct mbox_controller_ops versal_mbox_ops = {
-	.request_channel = versal_ipi_request_channel,
-	.free_channel = versal_ipi_free_channel,
+	.acquire_channel = versal_ipi_acquire_channel,
+	.release_channel = versal_ipi_release_channel,
 	.send_sync = versal_ipi_send_sync,
 };
 
