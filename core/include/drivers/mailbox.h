@@ -126,7 +126,7 @@ TEE_Result mbox_recv_sync(const struct mbox_chan *handle, void *req);
  * acquire them again.
  */
 /**
- * @brief Request a mailbox channel from the "mboxes" device tree property.
+ * @brief Acquire a mailbox channel from the "mboxes" device tree property.
  *
  * @fdt: Device tree to work on.
  * @nodeoffset: Node offset of the consumer in @fdt.
@@ -140,12 +140,12 @@ TEE_Result mbox_recv_sync(const struct mbox_chan *handle, void *req);
  * @retval: TEE_ERROR_BUSY If the channel is already granted.
  * @retval: Any other error returned by the controller.
  */
-TEE_Result mbox_dt_request_channel_by_index(const void *fdt, int nodeoffset,
+TEE_Result mbox_dt_acquire_channel_by_index(const void *fdt, int nodeoffset,
 					    unsigned int index,
 					    struct mbox_chan **chan);
 
 /**
- * @brief Request a mailbox channel from its name in "mbox-names".
+ * @brief Acquire a mailbox channel from its name in "mbox-names".
  *
  * @fdt: Device tree to work on.
  * @nodeoffset: Node offset of the consumer in @fdt.
@@ -153,14 +153,14 @@ TEE_Result mbox_dt_request_channel_by_index(const void *fdt, int nodeoffset,
  * @chan: Receives the channel handle on success.
  *
  * @retval: TEE_ERROR_ITEM_NOT_FOUND If @name is not in "mbox-names", else
- *	    same return values as mbox_dt_request_channel_by_index().
+ *	    same return values as mbox_dt_acquire_channel_by_index().
  */
-TEE_Result mbox_dt_request_channel_by_name(const void *fdt, int nodeoffset,
+TEE_Result mbox_dt_acquire_channel_by_name(const void *fdt, int nodeoffset,
 					   const char *name,
 					   struct mbox_chan **chan);
 #else
 static inline TEE_Result
-mbox_dt_request_channel_by_index(const void *fdt __unused,
+mbox_dt_acquire_channel_by_index(const void *fdt __unused,
 				 int nodeoffset __unused,
 				 unsigned int index __unused,
 				 struct mbox_chan **chan __unused)
@@ -169,7 +169,7 @@ mbox_dt_request_channel_by_index(const void *fdt __unused,
 }
 
 static inline TEE_Result
-mbox_dt_request_channel_by_name(const void *fdt __unused,
+mbox_dt_acquire_channel_by_name(const void *fdt __unused,
 				int nodeoffset __unused,
 				const char *name __unused,
 				struct mbox_chan **chan __unused)

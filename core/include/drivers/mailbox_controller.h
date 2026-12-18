@@ -145,9 +145,9 @@ void *mbox_controller_get_priv(const struct mbox_controller *controller);
  *
  * Create the controller as mbox_controller_register() does and make it
  * available to consumers through the "mboxes" property, using
- * mbox_dt_request_channel_by_index() or mbox_dt_request_channel_by_name().
+ * mbox_dt_acquire_channel_by_index() or mbox_dt_acquire_channel_by_name().
  * The specifier cells of the "mboxes" property are given to the controller
- * request_channel operation. A driver handling several device tree nodes
+ * acquire_channel operation. A driver handling several device tree nodes
  * calls this function once per node, with a descriptor per node.
  *
  * @fdt: Device tree to work on.

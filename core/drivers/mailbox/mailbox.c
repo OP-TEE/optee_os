@@ -194,7 +194,7 @@ static TEE_Result mbox_dt_get_channel(struct dt_pargs *pargs, void *data,
 	struct mbox_controller *controller = data;
 	struct mbox_chan **chan = device_ref;
 
-	return mbox_request_channel(controller, pargs->args,
+	return mbox_acquire_channel(controller, pargs->args,
 				    pargs->args_count, chan);
 }
 
@@ -220,7 +220,7 @@ TEE_Result mbox_dt_register_controller(const void *fdt, int nodeoffset,
 	return res;
 }
 
-TEE_Result mbox_dt_request_channel_by_index(const void *fdt, int nodeoffset,
+TEE_Result mbox_dt_acquire_channel_by_index(const void *fdt, int nodeoffset,
 					    unsigned int index,
 					    struct mbox_chan **chan)
 {
@@ -239,7 +239,7 @@ TEE_Result mbox_dt_request_channel_by_index(const void *fdt, int nodeoffset,
 	return res;
 }
 
-TEE_Result mbox_dt_request_channel_by_name(const void *fdt, int nodeoffset,
+TEE_Result mbox_dt_acquire_channel_by_name(const void *fdt, int nodeoffset,
 					   const char *name,
 					   struct mbox_chan **chan)
 {
@@ -252,6 +252,6 @@ TEE_Result mbox_dt_request_channel_by_name(const void *fdt, int nodeoffset,
 	if (index < 0)
 		return TEE_ERROR_ITEM_NOT_FOUND;
 
-	return mbox_dt_request_channel_by_index(fdt, nodeoffset, index, chan);
+	return mbox_dt_acquire_channel_by_index(fdt, nodeoffset, index, chan);
 }
 #endif /* CFG_DT */
