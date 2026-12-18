@@ -8,6 +8,9 @@ endif
 
 CFG_QCOM_TLMM ?= y
 
+# Shikra supports and boots with the Modem subsystem
+CFG_QCOM_MDM := y
+
 CFG_QCOM_HWKM ?= y
 
 # cff7d191-7ca0-4784-af13-48223b9a4fbe identifies the PAS early TA. Embed it
