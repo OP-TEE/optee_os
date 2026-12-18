@@ -17,11 +17,14 @@ CFG_QCOM_HWKM ?= y
 CFG_QCOM_PAS_PTA ?= y
 
 ifeq ($(CFG_QCOM_PAS_PTA),y)
-CFG_RESERVED_VASPACE_SIZE ?= (60 * 1024 * 1024)
+CFG_RESERVED_VASPACE_SIZE ?= (128 * 1024 * 1024)
 CFG_IN_TREE_EARLY_TAS += qcom_pas/cff7d191-7ca0-4784-af13-48223b9a4fbe
 CFG_QCOM_PAS_AUTH ?= y
-# One metadata slot per PAS ID: LMCU DTB, LMCU, TURING and IRIS
-CFG_PAS_MD_SLOTS ?= 4
+# One metadata slot per PAS ID: LMCU DTB, LMCU, TURING, IRIS, MODEM
+CFG_PAS_MD_SLOTS ?= 5
+# The modem PAS keys the LPASS/audio teardown off the chip variant
+# (chipinfo_get_chip_id()), so chipinfo is a hard build dependency.
+$(call force,CFG_QCOM_CHIPINFO,y,Mandatory for Shikra modem PAS)
 endif
 
 ifeq ($(CFG_QCOM_PAS_AUTH),y)
@@ -54,3 +57,9 @@ CFG_QCOM_RPM_CLIENT ?= y
 ifeq ($(CFG_QCOM_RPM_CLIENT),y)
 $(call force,CFG_QCOM_RPM_TRANSPORT_GLINK,y)
 endif
+
+# Enable SMEM support
+CFG_QCOM_SMEM ?= y
+
+# Enable Chipinfo support
+CFG_QCOM_CHIPINFO ?= y
