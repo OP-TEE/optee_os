@@ -16,13 +16,31 @@
 #include <util.h>
 #include <xpu_target.h>
 
-/* The two DRAM windows, from the platform configuration */
+/*
+ * The DRAM windows, from the platform configuration, in address order. With
+ * TME-Lite IPC, its carveout sits between DRAM0 and DRAM2; DRAM1 is the second
+ * bank.
+ */
 static const struct xpu4_guard ddr_guards[] = {
 	{
 		.start = DRAM0_BASE,
 		.size = DRAM0_SIZE,
 		.mpu_start = DDR_MPU_ADDR_LOW(DRAM0_BASE),
 	},
+#ifdef CFG_QCOM_TMEL_COM
+	{
+		.start = TMEL_COM_IPC_BUF_ADDR,
+		.size = CFG_TMEL_COM_IPCBUF_CARVEOUT_SIZE,
+		.mpu_start = DDR_MPU_ADDR_LOW(TMEL_COM_IPC_BUF_ADDR),
+	},
+#endif
+#ifdef DRAM2_BASE
+	{
+		.start = DRAM2_BASE,
+		.size = DRAM2_SIZE,
+		.mpu_start = DDR_MPU_ADDR_LOW(DRAM2_BASE),
+	},
+#endif
 	{
 		.start = DRAM1_BASE,
 		.size = DRAM1_SIZE,
@@ -80,6 +98,17 @@ static const struct xpu_region xpu_regions[] = {
 		.write_qad = TZDRAM_XPU_WRITE_QAD,
 		.enabled = true,
 	},
+#ifdef CFG_QCOM_TMEL_COM
+	{
+		/* Not part of TZDRAM, so it needs a region of its own */
+		.name = "TMEL IPC buffers",
+		.base = TMEL_COM_IPC_BUF_ADDR,
+		.size = CFG_TMEL_COM_IPCBUF_CARVEOUT_SIZE,
+		.read_qad = TZDRAM_XPU_READ_QAD,
+		.write_qad = TZDRAM_XPU_WRITE_QAD,
+		.enabled = true,
+	},
+#endif
 	{
 		/*
 		 * The DIAG log buffer only holds data when the log itself
