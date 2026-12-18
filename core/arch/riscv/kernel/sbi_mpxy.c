@@ -416,7 +416,8 @@ out:
  * Return: SBI_SUCCESS on success, negative SBI error code on failure.
  */
 int sbi_mpxy_send_message_with_response(uint32_t channel_id,
-					uint32_t message_id, void *message,
+					uint32_t message_id,
+					const void *message,
 					unsigned long message_len,
 					void *response,
 					unsigned long max_response_len,
@@ -499,7 +500,8 @@ out:
  * Return: SBI_SUCCESS on success, negative SBI error code on failure.
  */
 int sbi_mpxy_send_message_without_response(uint32_t channel_id,
-					   uint32_t message_id, void *message,
+					   uint32_t message_id,
+					   const void *message,
 					   unsigned long message_len)
 {
 	struct mpxy_core_local *mpxy = NULL;
