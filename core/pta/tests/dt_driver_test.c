@@ -244,11 +244,11 @@ static TEE_Result probe_test_mbox(const void *fdt, int node)
 	DT_TEST_MSG("Probe mailboxes");
 	dt_test_state.probe_mbox = IN_PROGRESS;
 
-	res = mbox_dt_request_channel_by_index(fdt, node, 0, &chan0);
+	res = mbox_dt_acquire_channel_by_index(fdt, node, 0, &chan0);
 	if (res)
 		goto err;
 
-	res = mbox_dt_request_channel_by_index(fdt, node, 1, &chan1);
+	res = mbox_dt_acquire_channel_by_index(fdt, node, 1, &chan1);
 	if (res)
 		goto err;
 
@@ -260,23 +260,23 @@ static TEE_Result probe_test_mbox(const void *fdt, int node)
 		goto err;
 	}
 
-	res = mbox_dt_request_channel_by_name(fdt, node, "mbox0", &chan);
+	res = mbox_dt_acquire_channel_by_name(fdt, node, "mbox0", &chan);
 	if (res != TEE_ERROR_BUSY) {
 		DT_TEST_MSG("Expected an exclusive mailbox channel");
 		res = TEE_ERROR_GENERIC;
 		goto err;
 	}
 
-	mbox_free_channel(chan0);
-	res = mbox_dt_request_channel_by_name(fdt, node, "mbox0", &chan);
+	mbox_release_channel(chan0);
+	res = mbox_dt_acquire_channel_by_name(fdt, node, "mbox0", &chan);
 	if (res || chan != chan0) {
 		DT_TEST_MSG("Unexpected mailbox reference");
 		res = TEE_ERROR_GENERIC;
 		goto err;
 	}
 
-	mbox_free_channel(chan1);
-	res = mbox_dt_request_channel_by_name(fdt, node, "mbox1", &chan);
+	mbox_release_channel(chan1);
+	res = mbox_dt_acquire_channel_by_name(fdt, node, "mbox1", &chan);
 	if (res || chan != chan1) {
 		DT_TEST_MSG("Unexpected mailbox reference");
 		res = TEE_ERROR_GENERIC;
@@ -301,30 +301,30 @@ static TEE_Result probe_test_mbox(const void *fdt, int node)
 
 	DT_TEST_MSG("Bad mailbox reference");
 
-	res = mbox_dt_request_channel_by_index(fdt, node, 2, &chan);
+	res = mbox_dt_acquire_channel_by_index(fdt, node, 2, &chan);
 	if (!res) {
 		DT_TEST_MSG("Unexpected mailbox found on invalid index");
 		res = TEE_ERROR_GENERIC;
 		goto err;
 	}
 
-	res = mbox_dt_request_channel_by_name(fdt, node, "mbox2", &chan);
+	res = mbox_dt_acquire_channel_by_name(fdt, node, "mbox2", &chan);
 	if (!res) {
 		DT_TEST_MSG("Unexpected mailbox found on invalid name");
 		res = TEE_ERROR_GENERIC;
 		goto err;
 	}
 
-	mbox_free_channel(chan0);
-	mbox_free_channel(chan1);
+	mbox_release_channel(chan0);
+	mbox_release_channel(chan1);
 
 	dt_test_state.probe_mbox = SUCCESS;
 	return TEE_SUCCESS;
 
 err:
 	/* Releasing a channel not granted has no effect */
-	mbox_free_channel(chan0);
-	mbox_free_channel(chan1);
+	mbox_release_channel(chan0);
+	mbox_release_channel(chan1);
 
 	if (res != TEE_ERROR_DEFER_DRIVER_INIT)
 		dt_test_state.probe_mbox = FAILED;
@@ -551,7 +551,7 @@ DEFINE_DT_DRIVER(dt_test_consumer_driver) = {
 #define DT_TEST_MBOX1_BINDING_ID	9
 
 /* Emulated mailbox channels, able to send but not to receive */
-static TEE_Result dt_test_mbox_request(struct mbox_controller *ctrl,
+static TEE_Result dt_test_mbox_acquire(struct mbox_controller *ctrl,
 				       const uint32_t *args, size_t args_count,
 				       struct mbox_chan **chan)
 {
@@ -584,7 +584,7 @@ static TEE_Result dt_test_mbox_send(const struct mbox_chan *chan __unused,
 }
 
 static const struct mbox_controller_ops dt_test_mbox_provider_ops = {
-	.request_channel = dt_test_mbox_request,
+	.acquire_channel = dt_test_mbox_acquire,
 	.send_sync = dt_test_mbox_send,
 };
 
