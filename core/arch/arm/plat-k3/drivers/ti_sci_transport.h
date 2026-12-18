@@ -21,7 +21,7 @@
  * @len: Length of data in the Buffer
  * @buf: Buffer pointer
  *
- * This is the structure for data used in ti_sci_transport_{send,recv}()
+ * This is the structure for data exchanged with mbox_{send,recv}_sync()
  */
 struct ti_sci_msg {
 	size_t len;
@@ -29,34 +29,11 @@ struct ti_sci_msg {
 };
 
 /**
- * ti_sci_transport_send() - Send data over a TISCI transport
- * @msg: Pointer to ti_sci_msg
- *
- * This function sends a message over the TISCI transport. It is called by the
- * TISCI mailbox controller, consumers use mbox_send_sync().
- */
-TEE_Result ti_sci_transport_send(const struct ti_sci_msg *msg);
-
-/**
- * ti_sci_transport_recv() - Receive data over a TISCI transport
- * @msg: Pointer to ti_sci_msg
- *
- * This function receives a message over the TISCI transport. It is called by
- * the TISCI mailbox controller, consumers use mbox_recv_sync().
- */
-TEE_Result ti_sci_transport_recv(struct ti_sci_msg *msg);
-
-/**
- * ti_sci_transport_init() - Initialize the TISCI transport threads
- *
- * This function initializes the TISCI transport layer used for TISCI
- * communication. It is called by ti_sci_mbox_init().
- */
-TEE_Result ti_sci_transport_init(void);
-
-/**
  * ti_sci_mbox_init() - Register the TISCI mailbox controller
  * @chan: Receives the channel to exchange struct ti_sci_msg with mbox_*_sync()
+ *
+ * Implemented by the TISCI transport selected at build time, Secure Proxy
+ * (sec_proxy.c) or K3 mailbox (mailbox.c), each being a mailbox controller.
  */
 TEE_Result ti_sci_mbox_init(struct mbox_chan **chan);
 

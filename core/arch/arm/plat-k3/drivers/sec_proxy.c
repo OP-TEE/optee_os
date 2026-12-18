@@ -6,6 +6,8 @@
  *	Manorit Chawdhry <m-chawdhry@ti.com>
  */
 
+#include <drivers/mailbox.h>
+#include <drivers/mailbox_controller.h>
 #include <io.h>
 #include <kernel/delay.h>
 #include <mm/core_memprot.h>
@@ -57,6 +59,8 @@ struct k3_sec_proxy_thread {
 	vaddr_t scfg;
 	vaddr_t rt;
 } spts[SEC_PROXY_MAX_THREADS];
+
+static struct mbox_chan k3_sec_proxy_chan;
 
 /**
  * k3_sec_proxy_verify_thread() - Verify thread status before
@@ -116,12 +120,10 @@ static TEE_Result k3_sec_proxy_verify_thread(uint32_t dir)
 	return TEE_SUCCESS;
 }
 
-/**
- * ti_sci_transport_send() - Send data over a TISCI transport
- * @msg: Pointer to ti_sci_msg
- */
-TEE_Result ti_sci_transport_send(const struct ti_sci_msg *msg)
+static TEE_Result k3_sec_proxy_send_sync(const struct mbox_chan *chan __unused,
+					 void *req)
 {
+	const struct ti_sci_msg *msg = req;
 	struct k3_sec_proxy_thread *spt = &spts[SEC_PROXY_TX_THREAD];
 	int num_words = 0;
 	int trail_bytes = 0;
@@ -177,12 +179,10 @@ TEE_Result ti_sci_transport_send(const struct ti_sci_msg *msg)
 	return TEE_SUCCESS;
 }
 
-/**
- * ti_sci_transport_recv() - Receive data from a TISCI transport
- * @msg: Pointer to ti_sci_msg
- */
-TEE_Result ti_sci_transport_recv(struct ti_sci_msg *msg)
+static TEE_Result k3_sec_proxy_recv_sync(const struct mbox_chan *chan __unused,
+					 void *req)
 {
+	struct ti_sci_msg *msg = req;
 	struct k3_sec_proxy_thread *spt = &spts[SEC_PROXY_RX_THREAD];
 	int num_words = 0;
 	int i = 0;
@@ -230,10 +230,7 @@ TEE_Result ti_sci_transport_recv(struct ti_sci_msg *msg)
 	return TEE_SUCCESS;
 }
 
-/**
- * ti_sci_transport_init() - Initialize the TISCI transport threads
- */
-TEE_Result ti_sci_transport_init(void)
+static TEE_Result k3_sec_proxy_init(void)
 {
 	struct k3_sec_proxy_thread *thread;
 	int rx_thread = SEC_PROXY_RESPONSE_THREAD;
@@ -291,4 +288,44 @@ TEE_Result ti_sci_transport_init(void)
 		return TEE_ERROR_OUT_OF_MEMORY;
 
 	return TEE_SUCCESS;
+}
+
+static TEE_Result
+k3_sec_proxy_request_channel(struct mbox_controller *ctrl __unused,
+			     const uint32_t *args __unused, size_t args_count,
+			     struct mbox_chan **chan)
+{
+	/* A single channel to the TISCI firmware, without specifier */
+	if (args_count)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	*chan = &k3_sec_proxy_chan;
+
+	return TEE_SUCCESS;
+}
+
+static const struct mbox_controller_ops k3_sec_proxy_ops = {
+	.request_channel = k3_sec_proxy_request_channel,
+	.send_sync = k3_sec_proxy_send_sync,
+	.recv_sync = k3_sec_proxy_recv_sync,
+};
+
+static const struct mbox_controller_desc k3_sec_proxy_desc = {
+	.ops = &k3_sec_proxy_ops,
+};
+
+TEE_Result ti_sci_mbox_init(struct mbox_chan **chan)
+{
+	struct mbox_controller *ctrl = NULL;
+	TEE_Result res = TEE_SUCCESS;
+
+	res = k3_sec_proxy_init();
+	if (res)
+		return res;
+
+	res = mbox_controller_register(&ctrl, &k3_sec_proxy_desc);
+	if (res)
+		return res;
+
+	return mbox_request_channel(ctrl, NULL, 0, chan);
 }
