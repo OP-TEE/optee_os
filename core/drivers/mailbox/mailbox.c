@@ -67,7 +67,7 @@ static TEE_Result mbox_controller_register_internal(
 	 * can call them without testing them on every request.
 	 */
 	ops = desc->ops;
-	if (!ops->request_channel || !ops->send_sync)
+	if (!ops->acquire_channel || !ops->send_sync)
 		return TEE_ERROR_BAD_PARAMETERS;
 
 	/* Fill controller */
@@ -98,7 +98,7 @@ void *mbox_controller_get_priv(const struct mbox_controller *controller)
 	return controller->desc->priv;
 }
 
-TEE_Result mbox_request_channel(struct mbox_controller *controller,
+TEE_Result mbox_acquire_channel(struct mbox_controller *controller,
 				const uint32_t *args, size_t args_count,
 				struct mbox_chan **chan)
 {
@@ -113,7 +113,7 @@ TEE_Result mbox_request_channel(struct mbox_controller *controller,
 	ops = controller->desc->ops;
 	*chan = NULL;
 	mutex_lock(&controller->lock);
-	res = ops->request_channel(controller, args, args_count, chan);
+	res = ops->acquire_channel(controller, args, args_count, chan);
 	if (res) {
 		mutex_unlock(&controller->lock);
 		return res;
@@ -139,7 +139,7 @@ TEE_Result mbox_request_channel(struct mbox_controller *controller,
 	return TEE_SUCCESS;
 }
 
-void mbox_free_channel(struct mbox_chan *chan)
+void mbox_release_channel(struct mbox_chan *chan)
 {
 	struct mbox_controller *controller = NULL;
 	const struct mbox_controller_ops *ops = NULL;
@@ -156,8 +156,8 @@ void mbox_free_channel(struct mbox_chan *chan)
 
 	ops = controller->desc->ops;
 	chan->acquired = false;
-	if (ops->free_channel)
-		ops->free_channel(chan);
+	if (ops->release_channel)
+		ops->release_channel(chan);
 	mutex_unlock(&controller->lock);
 }
 

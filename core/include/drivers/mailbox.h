@@ -33,40 +33,40 @@ struct mbox_chan;
 struct mbox_controller;
 
 /**
- * @brief Request a mailbox channel from a specific controller.
+ * @brief Acquire a mailbox channel from a specific controller.
  *
  * @controller: Mailbox controller providing the channel.
  * @args: Controller-specific channel specifier cells.
  * @args_count: Number of cells in @args.
- * @chan: Receives the requested channel handle.
+ * @chan: Receives the acquired channel handle.
  *
  * The provider defines the meaning of @args. The array is only needed for
  * this call; a provider retaining the specifier must copy it.
  *
  * A channel is granted to a single consumer until it is released with
- * mbox_free_channel(). The controller's request and free operations are
- * serialized by the framework with a mutex, hence this function may sleep
- * and must not be called from an atomic context (interrupt handler or
- * spinlock held).
+ * mbox_release_channel(). The controller's acquire and release operations
+ * are serialized by the framework with a mutex, hence this function may
+ * sleep and must not be called from an atomic context (interrupt handler
+ * or spinlock held).
  *
  * @retval: TEE_ERROR_BUSY if the channel is already granted.
  * @retval: TEE_SUCCESS on success.
  * @retval: Another error code on failure.
  */
-TEE_Result mbox_request_channel(struct mbox_controller *controller,
+TEE_Result mbox_acquire_channel(struct mbox_controller *controller,
 				const uint32_t *args, size_t args_count,
 				struct mbox_chan **chan);
 
 /**
- * @brief Release a mailbox channel so that it can be requested again.
+ * @brief Release a mailbox channel so that it can be acquired again.
  *
- * @chan: Channel handle obtained with mbox_request_channel(). The handle
+ * @chan: Channel handle obtained with mbox_acquire_channel(). The handle
  *	  must not be used after the call. Releasing a channel not granted
  *	  has no effect.
  *
  * This function may sleep and must not be called from an atomic context.
  */
-void mbox_free_channel(struct mbox_chan *chan);
+void mbox_release_channel(struct mbox_chan *chan);
 
 /**
  * @brief Send a message over a mailbox channel.

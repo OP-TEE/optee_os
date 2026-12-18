@@ -27,8 +27,8 @@ struct mbox_controller;
 /*
  * struct mbox_controller_ops - service functions provided by a mailbox
  * controller. These operations are called by the mailbox framework to
- * implement the service on the controller. request_channel and
- * free_channel are called from thread context only. send_sync and
+ * implement the service on the controller. acquire_channel and
+ * release_channel are called from thread context only. send_sync and
  * recv_sync are called in the context of the consumer, possibly with
  * exceptions masked, without any lock held by the framework: they must
  * not sleep. The consumer serializes the calls on a channel.
@@ -50,18 +50,18 @@ struct mbox_controller_ops {
 	 * @retval: TEE_ERROR_ITEM_NOT_FOUND if no channel matches @args.
 	 * @retval: TEE_SUCCESS on success.
 	 */
-	TEE_Result (*request_channel)(struct mbox_controller *controller,
+	TEE_Result (*acquire_channel)(struct mbox_controller *controller,
 				      const uint32_t *args, size_t args_count,
 				      struct mbox_chan **chan);
 
 	/**
-	 * @brief Release a channel obtained with request_channel (optional).
+	 * @brief Release a channel obtained with acquire_channel (optional).
 	 *
 	 * @chan: Pointer to mbox channel handle, not used after the call. The
 	 *	  framework holds the controller mutex until this operation
 	 *	  returns, the operation may sleep.
 	 */
-	void (*free_channel)(struct mbox_chan *chan);
+	void (*release_channel)(struct mbox_chan *chan);
 
 	/**
 	 * @brief Send an outgoing mailbox message (mandatory).
@@ -134,7 +134,7 @@ TEE_Result mbox_controller_register(struct mbox_controller **controller,
 /**
  * @brief Get the private data of a mailbox controller.
  *
- * @controller: Controller given to the request_channel operation.
+ * @controller: Controller given to the acquire_channel operation.
  *
  * @retval: The @priv pointer of the descriptor given at registration.
  */
