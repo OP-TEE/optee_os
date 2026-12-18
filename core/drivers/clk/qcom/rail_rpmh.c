@@ -5,7 +5,6 @@
 
 #include <drivers/qcom/cmd_db/cmd_db.h>
 #include <drivers/qcom/rpmh/rpmh_client.h>
-#include <kernel/mutex.h>
 #include <tee_api_types.h>
 
 #include "rail_vote.h"
@@ -26,21 +25,12 @@ struct rpmh_rail_hlvl {
 };
 
 struct rpmh_rail {
-	struct mutex lock;	/* serialises the vote + tracking state */
 	struct rpmh_client *rpmh;
-	bool ready;
 	struct rpmh_rail_hlvl cx;
 	struct rpmh_rail_hlvl mx;	/* .addr stays 0 if none */
-	/*
-	 * Refcount per corner, indexed via cx's table (always present, unlike
-	 * mx). Demand tracking only -- both rails voted independently.
-	 */
-	uint16_t votes[RPMH_RAIL_HLVL_MAX];
 };
 
-static struct rpmh_rail rpmh_rail = {
-	.lock = MUTEX_INITIALIZER,
-};
+static struct rpmh_rail rpmh_rail;
 
 /* Loads one rail's own hlvl table; @hlvl->addr stays 0 on any failure. */
 static TEE_Result rpmh_hlvl_load(const char *res_id,
@@ -80,13 +70,10 @@ static TEE_Result rpmh_hlvl_load(const char *res_id,
  * Called once from clocks_register(); early_init() has already
  * brought up cmd_db/rpmh by driver_init time.
  */
-TEE_Result rail_vote_init(void)
+TEE_Result rail_vote_backend_init(size_t *num_corners)
 {
 	struct rpmh_rail *r = &rpmh_rail;
 	TEE_Result res = TEE_SUCCESS;
-
-	if (r->ready)
-		return TEE_SUCCESS;
 
 	if (!r->rpmh) {
 		r->rpmh = rpmh_create_handle(RSC_DRV_SECURE, "rail");
@@ -101,7 +88,7 @@ TEE_Result rail_vote_init(void)
 	/* MX is optional; some chips have none. */
 	rpmh_hlvl_load("mx.lvl", &r->mx);
 
-	r->ready = true;
+	*num_corners = r->cx.num_hlvls;
 
 	return TEE_SUCCESS;
 }
@@ -153,7 +140,32 @@ static TEE_Result rpmh_hlvl_apply(struct rpmh_client *rpmh,
 	return TEE_SUCCESS;
 }
 
-static TEE_Result rpmh_rail_apply(uint16_t corner)
+TEE_Result rail_vote_backend_corner_to_idx(uint16_t corner, size_t *idx)
+{
+	struct rpmh_rail *r = &rpmh_rail;
+	uint32_t hlvl = 0;
+	TEE_Result res = TEE_SUCCESS;
+
+	res = rpmh_vlvl_to_hlvl(&r->cx, corner, &hlvl);
+	if (res)
+		return res;
+
+	*idx = hlvl;
+
+	return TEE_SUCCESS;
+}
+
+uint16_t rail_vote_backend_idx_to_corner(size_t idx)
+{
+	return rpmh_rail.cx.corners[idx];
+}
+
+uint16_t rail_vote_backend_empty_corner(void)
+{
+	return rpmh_rail.cx.corners[0];
+}
+
+TEE_Result rail_vote_backend_apply(uint16_t corner)
 {
 	struct rpmh_rail *r = &rpmh_rail;
 	TEE_Result res = TEE_SUCCESS;
@@ -163,71 +175,4 @@ static TEE_Result rpmh_rail_apply(uint16_t corner)
 		return res;
 
 	return rpmh_hlvl_apply(r->rpmh, &r->mx, corner);
-}
-
-/* Highest corner (from cx's own table) any voter currently needs. */
-static uint16_t rpmh_rail_peak(void)
-{
-	struct rpmh_rail *r = &rpmh_rail;
-	size_t peak = 0;
-	size_t i = 0;
-
-	for (i = 0; i < r->cx.num_hlvls; i++)
-		if (r->votes[i])
-			peak = i;
-
-	return r->cx.corners[peak];
-}
-
-static TEE_Result rpmh_rail_move(uint16_t old_corner, uint16_t new_corner)
-{
-	struct rpmh_rail *r = &rpmh_rail;
-	uint32_t old_hlvl = 0;
-	uint32_t new_hlvl = 0;
-	TEE_Result res = TEE_SUCCESS;
-
-	if (new_corner) {
-		res = rpmh_vlvl_to_hlvl(&r->cx, new_corner, &new_hlvl);
-		if (res)
-			return res;
-	}
-
-	if (old_corner) {
-		res = rpmh_vlvl_to_hlvl(&r->cx, old_corner, &old_hlvl);
-		if (res)
-			return res;
-
-		if (!r->votes[old_hlvl])
-			return TEE_ERROR_BAD_STATE;
-	}
-
-	if (new_corner)
-		r->votes[new_hlvl]++;
-	if (old_corner)
-		r->votes[old_hlvl]--;
-
-	res = rpmh_rail_apply(rpmh_rail_peak());
-	if (res) {
-		if (new_corner)
-			r->votes[new_hlvl]--;
-		if (old_corner)
-			r->votes[old_hlvl]++;
-	}
-
-	return res;
-}
-
-TEE_Result rail_vote(uint16_t old_corner, uint16_t new_corner)
-{
-	struct rpmh_rail *r = &rpmh_rail;
-	TEE_Result res = TEE_SUCCESS;
-
-	mutex_lock(&r->lock);
-	if (r->ready)
-		res = rpmh_rail_move(old_corner, new_corner);
-	else
-		res = TEE_ERROR_BAD_STATE;
-	mutex_unlock(&r->lock);
-
-	return res;
 }
