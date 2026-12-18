@@ -1238,6 +1238,12 @@ CFG_8250_UART_FLUSH_TIMEOUT_US ?= 10000
 # Enable RTC API
 CFG_DRIVERS_RTC ?= n
 
+# Enable PTA for an indicator normal world cannot change while a trusted
+# application controls it (compatible "optee,user-indicator")
+CFG_USER_INDICATOR_PTA ?= n
+$(eval $(call cfg-depends-all,CFG_USER_INDICATOR_PTA, \
+	 CFG_DT CFG_DRIVERS_PINCTRL CFG_DRIVERS_FIREWALL))
+
 # Enable PTA for RTC access from non-secure world
 CFG_RTC_PTA ?= n
 
