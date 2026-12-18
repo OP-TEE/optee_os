@@ -5,18 +5,18 @@
 
 #include <io.h>
 
-#include "iris.h"
 #include "pas_iris.h"
 
+/* Iris VPU3 core (SA8775P, QCS8300), registers as offsets from IRIS_BASE */
 #define WRAPPER_SEC_CSR1			0x000b1084
 #define WRAPPER_SEC_CSR7			0x000b109c
 #define SS_TZ_SEC_THRESHOLD_AV1			0x000c202c
 
-/* AV1 secure session threshold the stock firmware programs on Lemans */
+/* AV1 secure session threshold the stock firmware programs */
 #define IRIS_SEC_AV1_THRESHOLD			1280
 
 /* Written before every release, resume included */
-static TEE_Result iris_program_sec_session(vaddr_t base)
+static TEE_Result vpu3_program_sec_session(vaddr_t base)
 {
 	TEE_Result res = TEE_ERROR_GENERIC;
 
@@ -46,7 +46,7 @@ static TEE_Result iris_program_sec_session(vaddr_t base)
 	return TEE_SUCCESS;
 }
 
-static TEE_Result iris_release(struct qcom_pas_data *data)
+static TEE_Result vpu3_release(struct qcom_pas_data *data)
 {
 	TEE_Result res = TEE_ERROR_GENERIC;
 	vaddr_t base = 0;
@@ -55,7 +55,7 @@ static TEE_Result iris_release(struct qcom_pas_data *data)
 	if (!base)
 		return TEE_ERROR_GENERIC;
 
-	res = iris_program_sec_session(base);
+	res = vpu3_program_sec_session(base);
 	if (res)
 		return res;
 
@@ -65,7 +65,7 @@ static TEE_Result iris_release(struct qcom_pas_data *data)
 	return TEE_SUCCESS;
 }
 
-static TEE_Result iris_fw_start(struct qcom_pas_data *data)
+static TEE_Result vpu3_fw_start(struct qcom_pas_data *data)
 {
 	TEE_Result res = TEE_ERROR_GENERIC;
 
@@ -73,10 +73,10 @@ static TEE_Result iris_fw_start(struct qcom_pas_data *data)
 	if (res)
 		return res;
 
-	return iris_release(data);
+	return vpu3_release(data);
 }
 
-static TEE_Result iris_fw_set_state(struct qcom_pas_data *data, bool power_on)
+static TEE_Result vpu3_fw_set_state(struct qcom_pas_data *data, bool power_on)
 {
 	TEE_Result res = TEE_ERROR_GENERIC;
 
@@ -87,12 +87,12 @@ static TEE_Result iris_fw_set_state(struct qcom_pas_data *data, bool power_on)
 	if (res)
 		return res;
 
-	return iris_release(data);
+	return vpu3_release(data);
 }
 
-const struct qcom_pas_ops lemans_iris_ops = {
+const struct qcom_pas_ops pas_iris_vpu3_ops = {
 	.fw_init_image = pas_iris_init_image,
-	.fw_start = iris_fw_start,
+	.fw_start = vpu3_fw_start,
 	.fw_shutdown = pas_iris_fw_shutdown,
-	.fw_set_state = iris_fw_set_state,
+	.fw_set_state = vpu3_fw_set_state,
 };

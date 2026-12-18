@@ -145,6 +145,9 @@ TEE_Result pas_platform_init_image(uint32_t pas_id,
 		return TEE_ERROR_BAD_PARAMETERS;
 
 	data = &subsys->data;
+	if (data->loaded)
+		return TEE_ERROR_BAD_STATE;
+
 	res = pas_map_controller_window(pas_id, data);
 	if (res)
 		goto out;
@@ -174,6 +177,9 @@ TEE_Result pas_platform_mem_setup(uint32_t pas_id, uint32_t fw_size,
 		return TEE_ERROR_NOT_SUPPORTED;
 
 	data = &subsys->data;
+	if (data->loaded)
+		return TEE_ERROR_BAD_STATE;
+
 	if (!data->relocatable)
 		return TEE_ERROR_SECURITY;
 
@@ -242,6 +248,10 @@ TEE_Result pas_platform_set_remote_state(uint32_t pas_id, uint32_t state)
 
 	if (!subsys || !subsys->ops->fw_set_state)
 		return TEE_ERROR_NOT_IMPLEMENTED;
+
+	/* fw_base and fw_size are set before AUTH_AND_RESET checks the image */
+	if (!subsys->data.loaded)
+		return TEE_ERROR_BAD_STATE;
 
 	return subsys->ops->fw_set_state(&subsys->data, state);
 }
