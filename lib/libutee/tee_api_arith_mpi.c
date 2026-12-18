@@ -182,7 +182,7 @@ TEE_Result TEE_BigIntConvertFromOctetString(TEE_BigInt *dest,
 	mbedtls_mpi mpi_dest;
 
 	check_bigint_out(dest);
-	__utee_check_inbuf_annotation(buffer, bufferLen);
+	__utee_check_inbuf_size_annotation(buffer, bufferLen);
 	get_mpi(&mpi_dest, NULL);
 
 	if (mbedtls_mpi_read_binary(&mpi_dest,  buffer, bufferLen))
