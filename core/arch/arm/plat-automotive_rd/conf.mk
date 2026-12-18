@@ -31,6 +31,8 @@ CFG_TZDRAM_SIZE				?= 0x00400000
 CFG_TZDRAM_START			?= 0xFFC00000
 CFG_WITH_ARM_TRUSTED_FW			?= y
 
+supported-ta-targets = ta_arm64
+
 $(call force,CFG_ARM64_core,y)
 $(call force,CFG_ARM_GICV3,y)
 $(call force,CFG_GIC,y)
