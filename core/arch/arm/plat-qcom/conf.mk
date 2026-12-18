@@ -26,6 +26,9 @@ CFG_QCOM_GENI_UART ?= y
 # Make this value configurable per platform.
 CFG_QCOM_GENI_UART_RDY_WAIT_USEC ?= 1000
 
+# Qualcomm platform boots with Modem subsystem
+CFG_QCOM_MDM ?= n
+
 ta-targets = ta_arm64
 supported-ta-targets ?= ta_arm64
 
