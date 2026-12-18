@@ -96,6 +96,11 @@ struct tee_mmap_region {
 	vaddr_t va;
 	size_t size;
 	uint32_t attr; /* TEE_MATTR_* above */
+	/*
+	 * Number of users of a mapping added by core_mmu_add_mapping(), 0
+	 * for the other entries of the memory map
+	 */
+	unsigned int refcount;
 };
 
 struct memory_map {
