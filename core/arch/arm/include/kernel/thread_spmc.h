@@ -42,6 +42,11 @@ void spmc_handle_rx_release(struct thread_smc_1_2_regs *args,
 			    struct ffa_rxtx *buf);
 uint32_t spmc_exchange_version(uint32_t vers, struct ffa_rxtx *rxtx);
 
+static inline uint32_t swap_src_dst(uint32_t src_dst)
+{
+	return (src_dst >> 16) | (src_dst << 16);
+}
+
 void spmc_set_args(struct thread_smc_1_2_regs *args, uint32_t fid,
 		   uint32_t src_dst, uint32_t w2, uint32_t w3, uint32_t w4,
 		   uint32_t w5);
@@ -57,6 +62,9 @@ int spmc_read_mem_transaction(uint32_t ffa_vers, void *buf, size_t blen,
 			      struct ffa_mem_transaction_x *trans);
 
 bool spmc_is_reserved_id(uint16_t id);
+
+uint16_t thread_spmc_get_endpoint_id(void);
+uint32_t thread_spmc_get_ffa_version(void);
 
 struct sp_session;
 

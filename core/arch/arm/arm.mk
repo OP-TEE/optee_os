@@ -188,6 +188,21 @@ ifeq ($(CFG_CORE_HAFNIUM_INTC),y)
 $(call force,CFG_CORE_IRQ_IS_NATIVE_INTR,y)
 endif
 
+# A single normal-world scheduler supplies threads for the whole partition.
+ifeq ($(CFG_NS_VIRTUALIZATION),y)
+$(call force,CFG_FFA_NOTIF,n)
+else
+CFG_FFA_NOTIF ?= $(call cfg-all-enabled,CFG_CORE_SEL2_SPMC \
+			CFG_CORE_HAFNIUM_INTC)
+$(eval $(call cfg-depends-all,CFG_FFA_NOTIF,CFG_CORE_SEL2_SPMC \
+			CFG_CORE_HAFNIUM_INTC))
+endif
+
+# The two-partition memory test setup also supports SP notifications.
+CFG_FFA_NOTIF_TEST ?= $(call cfg-all-enabled,CFG_FFA_MEMORY_TEST CFG_FFA_NOTIF)
+$(eval $(call cfg-depends-all,CFG_FFA_NOTIF_TEST,CFG_FFA_SERVICE CFG_FFA_NOTIF \
+			CFG_TEE_CORE_EMBED_INTERNAL_TESTS CFG_DT))
+
 # Selects if IRQ is used to signal native interrupt
 # if CFG_CORE_IRQ_IS_NATIVE_INTR == y:
 #   IRQ signals a native interrupt pending

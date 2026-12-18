@@ -107,6 +107,9 @@
 #define FFA_FEATURES_FUNC_ID_MASK	BIT32(31)
 #define FFA_FEATURES_FEATURE_ID_MASK	GENMASK_32(7, 0)
 
+/* Each FF-A notification bitmap has 64 bits. */
+#define FFA_NOTIF_BITMAP_BITS		U(64)
+
 /* Flags used in calls to FFA_NOTIFICATION_GET interface  */
 #define FFA_NOTIF_FLAG_BITMAP_SP	BIT(0)
 #define FFA_NOTIF_FLAG_BITMAP_VM	BIT(1)
@@ -147,6 +150,9 @@
 #define FFA_NORMAL_MEM_REG_ATTR		U(0x2f)
 /* Memory attributes: Non-secure, from version 1.1 */
 #define FFA_MEM_REG_ATTR_NS		BIT(6)
+
+/* Memory access permissions: Read-only */
+#define FFA_MEM_ACC_RO			BIT(0)
 
 /* Memory access permissions: Read-write */
 #define FFA_MEM_ACC_RW			BIT(1)

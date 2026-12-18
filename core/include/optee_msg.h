@@ -393,6 +393,10 @@ struct optee_msg_arg {
  * [in] param[0].attr			OPTEE_MSG_ATTR_TYPE_VALUE_INPUT
  * [in] param[0].u.value.a		holds protected memory cookie
  * [in] param[0].u.value.b		OPTEE_MSG_PROTMEM_* defined above
+ *
+ * OPTEE_MSG_CMD_DISPATCH_FFA_NOTIF runs callbacks for pending notifications
+ * from secure partitions in the caller's RPC context.
+ * It takes no parameters. Retry the call if arg->ret is TEE_ERROR_BUSY.
  */
 #define OPTEE_MSG_CMD_OPEN_SESSION		U(0)
 #define OPTEE_MSG_CMD_INVOKE_COMMAND		U(1)
@@ -406,6 +410,7 @@ struct optee_msg_arg {
 #define OPTEE_MSG_CMD_RECLAIM_PROTMEM		U(9)
 #define OPTEE_MSG_CMD_GET_PROTMEM_CONFIG	U(10)
 #define OPTEE_MSG_CMD_ASSIGN_PROTMEM		U(11)
+#define OPTEE_MSG_CMD_DISPATCH_FFA_NOTIF	U(12)
 #define OPTEE_MSG_FUNCID_CALL_WITH_ARG		U(0x0004)
 
 #endif /* __OPTEE_MSG_H */

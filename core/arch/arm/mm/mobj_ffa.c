@@ -86,11 +86,22 @@ struct mobj_ffa {
 #endif
 };
 
+enum ffa_shm_type {
+	/* Non-secure memory tracked in the active and inactive lists. */
+	FFA_SHM_REGISTERED,
+	/* Non-secure memory borrowed from a peer partition. */
+	FFA_SHM_BORROWED_NS,
+	/* Secure memory borrowed from a peer partition. */
+	FFA_SHM_BORROWED_SEC,
+};
+
 struct mobj_ffa_shm {
 	struct mobj_ffa mf;
 	tee_mm_entry_t *mm;
 	struct refcount mapcount;
+	enum ffa_shm_type type;
 	uint16_t page_offset;
+	bool read_only;
 	paddr_t pages[];
 };
 
@@ -409,19 +420,47 @@ void mobj_ffa_sel1_spmc_delete(struct mobj_ffa *mf)
 	}
 }
 #else /* !defined(CFG_CORE_SEL1_SPMC) */
+struct mobj_ffa *mobj_ffa_shm_new(uint64_t cookie, unsigned int num_pages)
+{
+	struct mobj_ffa *mf = NULL;
+
+	assert(cookie != OPTEE_MSG_FMEM_INVALID_GLOBAL_ID);
+	mf = ffa_shm_new(num_pages);
+	if (mf)
+		mf->cookie = cookie;
+
+	return mf;
+}
+
 struct mobj_ffa *mobj_ffa_spmc_new(uint64_t cookie, unsigned int num_pages,
 				   enum mobj_use_case use_case)
 {
 	struct mobj_ffa *mf = NULL;
 
-	assert(cookie != OPTEE_MSG_FMEM_INVALID_GLOBAL_ID);
 	if (use_case == MOBJ_USE_CASE_NS_SHM)
-		mf = ffa_shm_new(num_pages);
-	else
-		mf = ffa_prm_new(num_pages, use_case);
+		return mobj_ffa_shm_new(cookie, num_pages);
+
+	assert(cookie != OPTEE_MSG_FMEM_INVALID_GLOBAL_ID);
+	mf = ffa_prm_new(num_pages, use_case);
 	if (mf)
 		mf->cookie = cookie;
 	return mf;
+}
+
+/* Borrowed objects stay outside the active and inactive cookie lists. */
+struct mobj *mobj_ffa_borrow(struct mobj_ffa *mf, bool secure, bool writable)
+{
+	struct mobj_ffa_shm *m = to_mobj_ffa_shm(&mf->mobj);
+
+	if (secure)
+		m->type = FFA_SHM_BORROWED_SEC;
+	else
+		m->type = FFA_SHM_BORROWED_NS;
+
+	m->read_only = !writable;
+	refcount_set(&mf->mobj.refc, 1);
+
+	return &mf->mobj;
 }
 
 void mobj_ffa_spmc_delete(struct mobj_ffa *mf)
@@ -751,7 +790,7 @@ struct mobj *mobj_ffa_get_by_cookie(uint64_t cookie,
 				/*
 				 * If refcount is 0 some other thread has
 				 * called mobj_put() on this reached 0 and
-				 * before ffa_shm_inactivate() got the lock
+				 * before ffa_shm_free() got the lock
 				 * we found it. Let's reinitialize it.
 				 */
 				refcount_set(&mf->mobj.refc, 1);
@@ -919,9 +958,17 @@ out:
 	cpu_spin_unlock_xrestore(&shm_lock, exceptions);
 }
 
-static void ffa_shm_inactivate(struct mobj *mobj)
+static void ffa_shm_free(struct mobj *mobj)
 {
-	ffa_inactivate(&to_mobj_ffa_shm(mobj)->mf);
+	struct mobj_ffa_shm *m = to_mobj_ffa_shm(mobj);
+
+	if (m->type == FFA_SHM_REGISTERED) {
+		ffa_inactivate(&m->mf);
+		return;
+	}
+
+	assert(!refcount_val(&m->mapcount) && !m->mm);
+	free(m);
 }
 
 static TEE_Result ffa_shm_get_mem_type(struct mobj *mobj __unused, uint32_t *mt)
@@ -934,10 +981,15 @@ static TEE_Result ffa_shm_get_mem_type(struct mobj *mobj __unused, uint32_t *mt)
 	return TEE_SUCCESS;
 }
 
-static bool ffa_shm_matches(struct mobj *mobj __maybe_unused,
-			    enum buf_is_attr attr)
+static bool ffa_shm_matches(struct mobj *mobj, enum buf_is_attr attr)
 {
-	assert(is_mobj_ffa_shm(mobj));
+	struct mobj_ffa_shm *m = to_mobj_ffa_shm(mobj);
+
+	if (m->type == FFA_SHM_BORROWED_SEC)
+		return attr == CORE_MEM_SEC;
+
+	if (m->type == FFA_SHM_BORROWED_NS)
+		return attr == CORE_MEM_NON_SEC;
 
 	return attr == CORE_MEM_NON_SEC || attr == CORE_MEM_REG_SHM;
 }
@@ -950,6 +1002,7 @@ static uint64_t ffa_shm_get_cookie(struct mobj *mobj)
 static TEE_Result ffa_shm_inc_map(struct mobj *mobj)
 {
 	struct mobj_ffa_shm *m = to_mobj_ffa_shm(mobj);
+	enum teecore_memtypes type = MEM_AREA_NSEC_SHM;
 	TEE_Result res = TEE_SUCCESS;
 	uint32_t exceptions = 0;
 	size_t sz = 0;
@@ -981,9 +1034,20 @@ static TEE_Result ffa_shm_inc_map(struct mobj *mobj)
 			goto out;
 		}
 
+		if (m->type == FFA_SHM_BORROWED_SEC) {
+			if (m->read_only)
+				type = MEM_AREA_RAM_SEC_RO;
+			else
+				type = MEM_AREA_RAM_SEC;
+		} else if (m->type == FFA_SHM_BORROWED_NS) {
+			if (m->read_only)
+				type = MEM_AREA_RAM_NSEC_RO;
+			else
+				type = MEM_AREA_RAM_NSEC;
+		}
+
 		res = core_mmu_map_pages(tee_mm_get_smem(m->mm), m->pages,
-					 sz / SMALL_PAGE_SIZE,
-					 MEM_AREA_NSEC_SHM);
+					 sz / SMALL_PAGE_SIZE, type);
 		if (res) {
 			tee_mm_free(m->mm);
 			m->mm = NULL;
@@ -1039,11 +1103,30 @@ static const struct mobj_ops mobj_ffa_shm_ops = {
 	.get_va = ffa_shm_get_va,
 	.get_mem_type = ffa_shm_get_mem_type,
 	.matches = ffa_shm_matches,
-	.free = ffa_shm_inactivate,
+	.free = ffa_shm_free,
 	.get_cookie = ffa_shm_get_cookie,
 	.inc_map = ffa_shm_inc_map,
 	.dec_map = ffa_shm_dec_map,
 };
+
+#ifndef CFG_CORE_SEL1_SPMC
+TEE_Result mobj_ffa_mem_check_relinquish(struct mobj *mobj)
+{
+	struct mobj_ffa_shm *m = NULL;
+
+	if (!mobj || !is_mobj_ffa_shm(mobj))
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	m = to_mobj_ffa_shm(mobj);
+	if (m->type == FFA_SHM_REGISTERED)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	if (refcount_val(&mobj->refc) != 1 || refcount_val(&m->mapcount))
+		return TEE_ERROR_BUSY;
+
+	return TEE_SUCCESS;
+}
+#endif /* !CFG_CORE_SEL1_SPMC */
 
 preinit(mapped_shm_init);
 

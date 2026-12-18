@@ -26,6 +26,9 @@
 #ifdef CFG_CORE_FFA
 #include <kernel/thread_spmc.h>
 #endif
+#ifdef CFG_FFA_NOTIF
+#include <kernel/ffa_notif.h>
+#endif
 
 #define SHM_CACHE_ATTRS	\
 	(uint32_t)(core_mmu_is_shm_cached() ? \
@@ -726,6 +729,15 @@ TEE_Result __tee_entry_std(struct optee_msg_arg *arg, uint32_t num_params)
 		else
 			goto err;
 		break;
+#ifdef CFG_FFA_NOTIF
+	case OPTEE_MSG_CMD_DISPATCH_FFA_NOTIF:
+		arg->ret_origin = TEE_ORIGIN_TEE;
+		if (num_params)
+			arg->ret = TEE_ERROR_BAD_PARAMETERS;
+		else
+			arg->ret = ffa_notif_dispatch();
+		break;
+#endif
 #ifdef CFG_CORE_DYN_PROTMEM
 	case OPTEE_MSG_CMD_GET_PROTMEM_CONFIG:
 		get_protmem_config(arg, num_params);

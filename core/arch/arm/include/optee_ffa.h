@@ -97,6 +97,8 @@
 #define OPTEE_FFA_SEC_CAP_RPMB_PROBE	BIT(2)
 /* OP-TEE supports Protected Memory for secure data path */
 #define OPTEE_FFA_SEC_CAP_PROTMEM	BIT(3)
+/* The scheduler can request delivery of pending SP notifications. */
+#define OPTEE_FFA_SEC_CAP_SP_NOTIF	BIT(4)
 
 #define OPTEE_FFA_EXCHANGE_CAPABILITIES OPTEE_FFA_BLOCKING_CALL(2)
 

@@ -435,6 +435,13 @@ static TEE_Result invoke_command(void *pSessionContext __unused,
 		return core_dt_driver_tests(nParamTypes, pParams);
 	case PTA_INVOKE_TESTS_CMD_TRANSFER_LIST_TESTS:
 		return core_transfer_list_tests(nParamTypes, pParams);
+#if defined(CFG_FFA_MEMORY_TEST) || defined(CFG_FFA_NOTIF_TEST)
+	case PTA_INVOKE_TESTS_CMD_FFA_MEMORY:
+	case PTA_INVOKE_TESTS_CMD_FFA_NOTIF:
+		if (nParamTypes)
+			return TEE_ERROR_BAD_PARAMETERS;
+		return core_ffa_test(nCommandID);
+#endif
 	case PTA_INVOKE_TESTS_CMD_ASLR:
 		return core_aslr_tests(nParamTypes, pParams);
 	case PTA_INVOKE_TESTS_CMD_STACK_PROTECTOR:
