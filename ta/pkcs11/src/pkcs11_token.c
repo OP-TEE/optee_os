@@ -103,7 +103,7 @@ void token_invalidate_object_handles(struct pkcs11_object *obj)
 	TAILQ_FOREACH(client, &pkcs11_client_list, link) {
 		handle = handle_lookup_handle(&client->object_handle_db, obj);
 		if (handle)
-			handle_invalidate(&client->object_handle_db, handle);
+			handle_put(&client->object_handle_db, handle);
 	}
 }
 
