@@ -8,8 +8,12 @@
 #include <stddef.h>
 #include <util.h>
 
+#include "lmcu.h"
 #include "lpass.h"
 #include "pas_subsys.h"
+
+static const uint32_t lmcu_deps[] = { DTB_ID_LMCU, 0 };
+static const uint32_t lmcu1_deps[] = { DTB_ID_LMCU1, 0 };
 
 static struct qcom_pas_subsys subsystems[] = {
 	{
@@ -21,6 +25,46 @@ static struct qcom_pas_subsys subsystems[] = {
 			.map_type = MEM_AREA_IO_NSEC,
 		},
 		.ops = &lpass_ops,
+		.reset_seq = QCOM_PAS_RESET_CLK_FULL,
+	},
+	{
+		.data = {
+			.pas_id = DTB_ID_LMCU,
+			.clk_group = QCOM_CLKS_LMCU,
+		},
+		.ops = &lmcu_dtb_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
+	},
+	{
+		.data = {
+			.pas_id = DTB_ID_LMCU1,
+			.clk_group = QCOM_CLKS_LMCU1,
+		},
+		.ops = &lmcu_dtb_ops,
+		.reset_seq = QCOM_PAS_RESET_NONE,
+	},
+	{
+		.data = {
+			.pas_id = PAS_ID_LMCU,
+			.depends_on = lmcu_deps,
+			.base.pa = LPASS_BASE,
+			.size = LPASS_SIZE,
+			.clk_group = QCOM_CLKS_LMCU,
+			.map_type = MEM_AREA_IO_NSEC,
+		},
+		.ops = &lmcu_ops,
+		.reset_seq = QCOM_PAS_RESET_CLK_FULL,
+	},
+	{
+		.data = {
+			.pas_id = PAS_ID_LMCU1,
+			.depends_on = lmcu1_deps,
+			.base.pa = LPASS_BASE,
+			.size = LPASS_SIZE,
+			.clk_group = QCOM_CLKS_LMCU1,
+			.map_type = MEM_AREA_IO_NSEC,
+		},
+		.ops = &lmcu_ops,
 		.reset_seq = QCOM_PAS_RESET_CLK_FULL,
 	},
 };
