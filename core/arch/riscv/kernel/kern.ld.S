@@ -87,9 +87,6 @@ SECTIONS
 	.text : {
 		KEEP(*(.text._start))
 		__identity_map_init_start = .;
-		__text_data_start = .;
-		*(.identity_map.data)
-		__text_data_end = .;
 		*(.identity_map .identity_map.*)
 		__identity_map_init_end = .;
 		*(.text .text.*)
@@ -97,6 +94,10 @@ SECTIONS
 		. = ALIGN(8);
 	}
 	__text_end = .;
+
+	/* The writable boot data is no longer in .text, so there is no hole */
+	__text_data_start = __text_end;
+	__text_data_end = __text_end;
 
 #ifdef CFG_CORE_RODATA_NOEXEC
 	. = ALIGN(SMALL_PAGE_SIZE);
@@ -168,6 +169,12 @@ SECTIONS
 		/* in one segment binaries, the rom data address is on top
 		   of the ram data address */
 		__data_start = .;
+		/*
+		 * hart_lottery and boot_mmu_config are written while the MMU
+		 * is off, before the read-execute mapping .text would
+		 * otherwise place them in is made.
+		 */
+		*(.identity_map_data)
 		*(.data .data.* .gnu.linkonce.d.*)
 		. = ALIGN(8);
 		/*
