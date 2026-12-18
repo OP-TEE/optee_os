@@ -102,9 +102,15 @@ static TEE_Result set_tmem_param(const struct optee_msg_param_tmem *tmem,
 				 uint32_t attr, struct param_mem *mem)
 {
 	struct mobj __maybe_unused **mobj = NULL;
-	paddr_t pa = READ_ONCE(tmem->buf_ptr);
-	size_t sz = READ_ONCE(tmem->size);
+	uint64_t buf_ptr = READ_ONCE(tmem->buf_ptr);
+	uint64_t size = READ_ONCE(tmem->size);
 	struct mobj *rmobj = NULL;
+	paddr_t pa = 0;
+	size_t sz = 0;
+
+	if (buf_ptr > PADDR_MAX)
+		return TEE_ERROR_SECURITY;
+	pa = buf_ptr;
 
 	/*
 	 * Handle NULL memory reference
@@ -115,6 +121,10 @@ static TEE_Result set_tmem_param(const struct optee_msg_param_tmem *tmem,
 		mem->size = 0;
 		return TEE_SUCCESS;
 	}
+
+	if (size > SIZE_MAX)
+		return TEE_ERROR_SECURITY;
+	sz = size;
 
 	/* Handle non-contiguous reference from a shared memory area */
 	if (attr & OPTEE_MSG_ATTR_NONCONTIG) {
@@ -159,14 +169,19 @@ static TEE_Result set_rmem_param(const struct optee_msg_param_rmem *rmem,
 {
 	size_t req_size = 0;
 	uint64_t shm_ref = READ_ONCE(rmem->shm_ref);
-	size_t sz = READ_ONCE(rmem->size);
+	uint64_t size = READ_ONCE(rmem->size);
+	uint64_t offs = 0;
 
 	mem->mobj = mobj_reg_shm_get_by_cookie(shm_ref);
 	if (!mem->mobj)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	mem->offs = READ_ONCE(rmem->offs);
-	mem->size = sz;
+	offs = READ_ONCE(rmem->offs);
+	if (offs > SIZE_MAX || size > SIZE_MAX)
+		return TEE_ERROR_SECURITY;
+
+	mem->offs = offs;
+	mem->size = size;
 
 	/*
 	 * Check that the supplied offset and size is covered by the
@@ -489,6 +504,8 @@ static void register_shm(struct optee_msg_arg *arg, uint32_t num_params)
 {
 	struct optee_msg_param_tmem *tmem = NULL;
 	struct mobj *mobj = NULL;
+	uint64_t buf_ptr = 0;
+	uint64_t size = 0;
 
 	arg->ret = TEE_ERROR_BAD_PARAMETERS;
 
@@ -498,7 +515,11 @@ static void register_shm(struct optee_msg_arg *arg, uint32_t num_params)
 		return;
 
 	tmem = &arg->params[0].u.tmem;
-	mobj = msg_param_mobj_from_noncontig(tmem->buf_ptr, tmem->size,
+	buf_ptr = READ_ONCE(tmem->buf_ptr);
+	size = READ_ONCE(tmem->size);
+	if (buf_ptr > PADDR_MAX || size > SIZE_MAX)
+		return;
+	mobj = msg_param_mobj_from_noncontig(buf_ptr, size,
 					     tmem->shm_ref, false);
 
 	if (!mobj)
@@ -533,6 +554,8 @@ static void __maybe_unused lend_protmem(struct optee_msg_arg *arg,
 	struct mobj *mobj = NULL;
 	uint64_t use_case = 0;
 	uint64_t cookie = 0;
+	uint64_t buf_ptr = 0;
+	uint64_t size = 0;
 	paddr_size_t sz = 0;
 	paddr_t pa = 0;
 
@@ -544,8 +567,12 @@ static void __maybe_unused lend_protmem(struct optee_msg_arg *arg,
 	use_case = READ_ONCE(arg->params[0].u.value.a);
 	tmem = &arg->params[1].u.tmem;
 	cookie = READ_ONCE(tmem->shm_ref);
-	pa = READ_ONCE(tmem->buf_ptr);
-	sz = READ_ONCE(tmem->size);
+	buf_ptr = READ_ONCE(tmem->buf_ptr);
+	size = READ_ONCE(tmem->size);
+	if (buf_ptr > PADDR_MAX || size > SIZE_MAX)
+		goto out;
+	pa = buf_ptr;
+	sz = size;
 
 	switch (use_case) {
 	case MOBJ_USE_CASE_SEC_VIDEO_PLAY:
