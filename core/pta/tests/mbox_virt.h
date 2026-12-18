@@ -38,9 +38,9 @@ enum mbox_virt_flavor {
 	MBOX_VIRT_FULL,
 	/* No recv_sync operation */
 	MBOX_VIRT_NO_RECV,
-	/* No free_channel operation */
+	/* No release_channel operation */
 	MBOX_VIRT_NO_FREE,
-	/* request_channel returns success with a NULL channel */
+	/* acquire_channel returns success with a NULL channel */
 	MBOX_VIRT_NULL_CHAN,
 	/* Operations return the error set with mbox_virt_set_error() */
 	MBOX_VIRT_FAILING,
@@ -48,11 +48,11 @@ enum mbox_virt_flavor {
 };
 
 struct mbox_virt_stats {
-	unsigned int requested;
-	unsigned int freed;
+	unsigned int acquired;
+	unsigned int released;
 	unsigned int sent;
 	unsigned int received;
-	/* Last specifier given to request_channel */
+	/* Last specifier given to acquire_channel */
 	size_t last_args_count;
 	uint32_t last_arg0;
 };

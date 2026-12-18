@@ -45,14 +45,14 @@ static struct mbox_virt *virt_from_chan(const struct mbox_chan *chan)
 	return container_of(chan, struct mbox_virt_chan, chan)->virt;
 }
 
-static TEE_Result virt_request_channel(struct mbox_controller *ctrl,
+static TEE_Result virt_acquire_channel(struct mbox_controller *ctrl,
 				       const uint32_t *args, size_t args_count,
 				       struct mbox_chan **chan)
 {
 	struct mbox_virt *virt = virt_from_ctrl(ctrl);
 	uint32_t index = args_count ? args[0] : 0;
 
-	virt->stats.requested++;
+	virt->stats.acquired++;
 	virt->stats.last_args_count = args_count;
 	virt->stats.last_arg0 = index;
 
@@ -74,9 +74,9 @@ static TEE_Result virt_request_channel(struct mbox_controller *ctrl,
 	return TEE_SUCCESS;
 }
 
-static void virt_free_channel(struct mbox_chan *chan)
+static void virt_release_channel(struct mbox_chan *chan)
 {
-	virt_from_chan(chan)->stats.freed++;
+	virt_from_chan(chan)->stats.released++;
 }
 
 static TEE_Result virt_send_sync(const struct mbox_chan *chan, void *req)
@@ -133,20 +133,20 @@ static TEE_Result virt_recv_sync(const struct mbox_chan *chan, void *req)
 }
 
 static const struct mbox_controller_ops virt_ops_full = {
-	.request_channel = virt_request_channel,
-	.free_channel = virt_free_channel,
+	.acquire_channel = virt_acquire_channel,
+	.release_channel = virt_release_channel,
 	.send_sync = virt_send_sync,
 	.recv_sync = virt_recv_sync,
 };
 
 static const struct mbox_controller_ops virt_ops_no_recv = {
-	.request_channel = virt_request_channel,
-	.free_channel = virt_free_channel,
+	.acquire_channel = virt_acquire_channel,
+	.release_channel = virt_release_channel,
 	.send_sync = virt_send_sync,
 };
 
 static const struct mbox_controller_ops virt_ops_no_free = {
-	.request_channel = virt_request_channel,
+	.acquire_channel = virt_acquire_channel,
 	.send_sync = virt_send_sync,
 	.recv_sync = virt_recv_sync,
 };
@@ -213,7 +213,7 @@ void mbox_virt_reset(struct mbox_controller *ctrl)
 
 	/* Channels left granted by a previous test case */
 	for (n = 0; n < MBOX_VIRT_CHAN_COUNT; n++)
-		mbox_free_channel(&virt->chans[n].chan);
+		mbox_release_channel(&virt->chans[n].chan);
 
 	virt->error = TEE_SUCCESS;
 	virt->slot_full = false;

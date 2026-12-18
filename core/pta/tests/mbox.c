@@ -60,7 +60,7 @@ static TEE_Result get_chan(enum mbox_virt_flavor flavor,
 
 	mbox_virt_reset(*ctrl);
 
-	return mbox_request_channel(*ctrl, NULL, 0, chan);
+	return mbox_acquire_channel(*ctrl, NULL, 0, chan);
 }
 
 /*
@@ -88,15 +88,15 @@ static TEE_Result test_register_missing_mandatory_ops(void)
 
 	desc.ops = &ops;
 
-	/* No request_channel and no send_sync */
+	/* No acquire_channel and no send_sync */
 	EXPECT_RES(mbox_controller_register(&ctrl, &desc),
 		   TEE_ERROR_BAD_PARAMETERS);
 
-	ops.request_channel = (void *)test_register_missing_mandatory_ops;
+	ops.acquire_channel = (void *)test_register_missing_mandatory_ops;
 	EXPECT_RES(mbox_controller_register(&ctrl, &desc),
 		   TEE_ERROR_BAD_PARAMETERS);
 
-	ops.request_channel = NULL;
+	ops.acquire_channel = NULL;
 	ops.send_sync = (void *)test_register_missing_mandatory_ops;
 	EXPECT_RES(mbox_controller_register(&ctrl, &desc),
 		   TEE_ERROR_BAD_PARAMETERS);
@@ -108,7 +108,7 @@ static TEE_Result test_register_optional_ops(void)
 {
 	struct mbox_controller *ctrl = NULL;
 
-	/* recv_sync and free_channel are optional */
+	/* recv_sync and release_channel are optional */
 	EXPECT_RES(mbox_virt_get(MBOX_VIRT_NO_RECV, &ctrl), TEE_SUCCESS);
 	EXPECT_TRUE(ctrl);
 	EXPECT_RES(mbox_virt_get(MBOX_VIRT_NO_FREE, &ctrl), TEE_SUCCESS);
@@ -118,10 +118,10 @@ static TEE_Result test_register_optional_ops(void)
 }
 
 /*
- * Channel request and release
+ * Channel acquisition and release
  */
 
-static TEE_Result test_channel_request(void)
+static TEE_Result test_channel_acquire(void)
 {
 	struct mbox_controller *ctrl = NULL;
 	struct mbox_chan *chan = NULL;
@@ -133,18 +133,18 @@ static TEE_Result test_channel_request(void)
 	mbox_virt_reset(ctrl);
 	stats = mbox_virt_stats(ctrl);
 
-	EXPECT_RES(mbox_request_channel(ctrl, NULL, 0, &chan), TEE_SUCCESS);
+	EXPECT_RES(mbox_acquire_channel(ctrl, NULL, 0, &chan), TEE_SUCCESS);
 	EXPECT_TRUE(chan && chan->controller == ctrl);
-	EXPECT_TRUE(stats->requested == 1 && !stats->last_args_count);
+	EXPECT_TRUE(stats->acquired == 1 && !stats->last_args_count);
 
-	EXPECT_RES(mbox_request_channel(ctrl, args, ARRAY_SIZE(args), &chan1),
+	EXPECT_RES(mbox_acquire_channel(ctrl, args, ARRAY_SIZE(args), &chan1),
 		   TEE_SUCCESS);
 	EXPECT_TRUE(chan1 && chan1 != chan && chan1->controller == ctrl);
 	EXPECT_TRUE(stats->last_args_count == ARRAY_SIZE(args));
 	EXPECT_TRUE(stats->last_arg0 == args[0]);
 
-	mbox_free_channel(chan);
-	mbox_free_channel(chan1);
+	mbox_release_channel(chan);
+	mbox_release_channel(chan1);
 
 	return TEE_SUCCESS;
 }
@@ -159,23 +159,23 @@ static TEE_Result test_channel_exclusive(void)
 	EXPECT_RES(get_chan(MBOX_VIRT_FULL, &ctrl, &chan), TEE_SUCCESS);
 	stats = mbox_virt_stats(ctrl);
 
-	/* A granted channel cannot be requested again */
+	/* An acquired channel cannot be acquired again */
 	other = chan;
-	EXPECT_RES(mbox_request_channel(ctrl, NULL, 0, &other),
+	EXPECT_RES(mbox_acquire_channel(ctrl, NULL, 0, &other),
 		   TEE_ERROR_BUSY);
 	EXPECT_TRUE(!other);
-	EXPECT_TRUE(stats->requested == 2 && !stats->freed);
+	EXPECT_TRUE(stats->acquired == 2 && !stats->released);
 
-	/* Once released, it can be requested again */
-	mbox_free_channel(chan);
-	EXPECT_RES(mbox_request_channel(ctrl, NULL, 0, &other), TEE_SUCCESS);
+	/* Once released, it can be acquired again */
+	mbox_release_channel(chan);
+	EXPECT_RES(mbox_acquire_channel(ctrl, NULL, 0, &other), TEE_SUCCESS);
 	EXPECT_TRUE(other == chan);
-	mbox_free_channel(other);
+	mbox_release_channel(other);
 
 	return TEE_SUCCESS;
 }
 
-static TEE_Result test_channel_request_bad_params(void)
+static TEE_Result test_channel_acquire_bad_params(void)
 {
 	struct mbox_controller *ctrl = NULL;
 	struct mbox_chan *chan = NULL;
@@ -185,20 +185,20 @@ static TEE_Result test_channel_request_bad_params(void)
 	mbox_virt_reset(ctrl);
 	stats = mbox_virt_stats(ctrl);
 
-	EXPECT_RES(mbox_request_channel(NULL, NULL, 0, &chan),
+	EXPECT_RES(mbox_acquire_channel(NULL, NULL, 0, &chan),
 		   TEE_ERROR_BAD_PARAMETERS);
-	EXPECT_RES(mbox_request_channel(ctrl, NULL, 0, NULL),
+	EXPECT_RES(mbox_acquire_channel(ctrl, NULL, 0, NULL),
 		   TEE_ERROR_BAD_PARAMETERS);
 	/* Specifier cells announced but no specifier */
-	EXPECT_RES(mbox_request_channel(ctrl, NULL, 1, &chan),
+	EXPECT_RES(mbox_acquire_channel(ctrl, NULL, 1, &chan),
 		   TEE_ERROR_BAD_PARAMETERS);
 	/* The driver must not have been reached */
-	EXPECT_TRUE(!stats->requested);
+	EXPECT_TRUE(!stats->acquired);
 
 	return TEE_SUCCESS;
 }
 
-static TEE_Result test_channel_request_invalid_result(void)
+static TEE_Result test_channel_acquire_invalid_result(void)
 {
 	struct mbox_controller *ctrl = NULL;
 	struct mbox_chan *chan = NULL;
@@ -207,14 +207,14 @@ static TEE_Result test_channel_request_invalid_result(void)
 	/* The driver reports success but returns no channel */
 	EXPECT_RES(mbox_virt_get(MBOX_VIRT_NULL_CHAN, &ctrl), TEE_SUCCESS);
 	chan = &sentinel;
-	EXPECT_RES(mbox_request_channel(ctrl, NULL, 0, &chan),
+	EXPECT_RES(mbox_acquire_channel(ctrl, NULL, 0, &chan),
 		   TEE_ERROR_BAD_STATE);
 	EXPECT_TRUE(!chan);
 
 	return TEE_SUCCESS;
 }
 
-static TEE_Result test_channel_request_driver_error(void)
+static TEE_Result test_channel_acquire_driver_error(void)
 {
 	struct mbox_controller *ctrl = NULL;
 	struct mbox_chan *chan = NULL;
@@ -225,7 +225,7 @@ static TEE_Result test_channel_request_driver_error(void)
 	mbox_virt_set_error(ctrl, TEE_ERROR_ITEM_NOT_FOUND);
 
 	chan = &sentinel;
-	EXPECT_RES(mbox_request_channel(ctrl, NULL, 0, &chan),
+	EXPECT_RES(mbox_acquire_channel(ctrl, NULL, 0, &chan),
 		   TEE_ERROR_ITEM_NOT_FOUND);
 	EXPECT_TRUE(!chan);
 	mbox_virt_reset(ctrl);
@@ -243,21 +243,21 @@ static TEE_Result test_channel_free(void)
 	EXPECT_RES(get_chan(MBOX_VIRT_FULL, &ctrl, &chan), TEE_SUCCESS);
 	stats = mbox_virt_stats(ctrl);
 
-	mbox_free_channel(chan);
-	EXPECT_TRUE(stats->freed == 1);
+	mbox_release_channel(chan);
+	EXPECT_TRUE(stats->released == 1);
 
 	/* A channel no longer granted is not released again */
-	mbox_free_channel(chan);
-	EXPECT_TRUE(stats->freed == 1);
+	mbox_release_channel(chan);
+	EXPECT_TRUE(stats->released == 1);
 
 	/* Invalid handles are ignored */
-	mbox_free_channel(NULL);
-	mbox_free_channel(&invalid);
-	EXPECT_TRUE(stats->freed == 1);
+	mbox_release_channel(NULL);
+	mbox_release_channel(&invalid);
+	EXPECT_TRUE(stats->released == 1);
 
-	/* free_channel is optional */
+	/* release_channel is optional */
 	EXPECT_RES(get_chan(MBOX_VIRT_NO_FREE, &ctrl, &chan), TEE_SUCCESS);
-	mbox_free_channel(chan);
+	mbox_release_channel(chan);
 
 	return TEE_SUCCESS;
 }
@@ -348,7 +348,7 @@ static TEE_Result test_sync_bad_params(void)
 	return TEE_SUCCESS;
 }
 
-static TEE_Result test_sync_not_requested(void)
+static TEE_Result test_sync_not_acquired(void)
 {
 	struct mbox_controller *ctrl = NULL;
 	struct mbox_chan *chan = NULL;
@@ -359,13 +359,13 @@ static TEE_Result test_sync_not_requested(void)
 	stats = mbox_virt_stats(ctrl);
 
 	/* A released channel is no longer usable */
-	mbox_free_channel(chan);
+	mbox_release_channel(chan);
 	EXPECT_RES(mbox_send_sync(chan, &msg), TEE_ERROR_BAD_STATE);
 	EXPECT_RES(mbox_recv_sync(chan, &msg), TEE_ERROR_BAD_STATE);
 	EXPECT_TRUE(!stats->sent && !stats->received);
 
-	/* It is usable again once requested */
-	EXPECT_RES(mbox_request_channel(ctrl, NULL, 0, &chan), TEE_SUCCESS);
+	/* It is usable again once acquired */
+	EXPECT_RES(mbox_acquire_channel(ctrl, NULL, 0, &chan), TEE_SUCCESS);
 	EXPECT_RES(mbox_send_sync(chan, &msg), TEE_SUCCESS);
 	EXPECT_TRUE(stats->sent == 1);
 
@@ -394,7 +394,7 @@ static TEE_Result test_sync_driver_error(void)
 
 	EXPECT_RES(mbox_virt_get(MBOX_VIRT_FAILING, &ctrl), TEE_SUCCESS);
 	mbox_virt_reset(ctrl);
-	EXPECT_RES(mbox_request_channel(ctrl, NULL, 0, &chan), TEE_SUCCESS);
+	EXPECT_RES(mbox_acquire_channel(ctrl, NULL, 0, &chan), TEE_SUCCESS);
 
 	mbox_virt_set_error(ctrl, TEE_ERROR_TIMEOUT);
 	EXPECT_RES(mbox_send_sync(chan, &msg), TEE_ERROR_TIMEOUT);
@@ -444,17 +444,17 @@ static const struct mbox_test_case test_cases[] = {
 	TEST_CASE(PTA_MBOX_TEST_REGISTER,
 		  test_register_missing_mandatory_ops),
 	TEST_CASE(PTA_MBOX_TEST_REGISTER, test_register_optional_ops),
-	TEST_CASE(PTA_MBOX_TEST_CHANNEL, test_channel_request),
+	TEST_CASE(PTA_MBOX_TEST_CHANNEL, test_channel_acquire),
 	TEST_CASE(PTA_MBOX_TEST_CHANNEL, test_channel_exclusive),
-	TEST_CASE(PTA_MBOX_TEST_CHANNEL, test_channel_request_bad_params),
-	TEST_CASE(PTA_MBOX_TEST_CHANNEL, test_channel_request_invalid_result),
-	TEST_CASE(PTA_MBOX_TEST_CHANNEL, test_channel_request_driver_error),
+	TEST_CASE(PTA_MBOX_TEST_CHANNEL, test_channel_acquire_bad_params),
+	TEST_CASE(PTA_MBOX_TEST_CHANNEL, test_channel_acquire_invalid_result),
+	TEST_CASE(PTA_MBOX_TEST_CHANNEL, test_channel_acquire_driver_error),
 	TEST_CASE(PTA_MBOX_TEST_CHANNEL, test_channel_free),
 	TEST_CASE(PTA_MBOX_TEST_SYNC, test_sync_send_recv),
 	TEST_CASE(PTA_MBOX_TEST_SYNC, test_sync_recv_then_send),
 	TEST_CASE(PTA_MBOX_TEST_SYNC, test_sync_send_busy),
 	TEST_CASE(PTA_MBOX_TEST_SYNC, test_sync_bad_params),
-	TEST_CASE(PTA_MBOX_TEST_SYNC, test_sync_not_requested),
+	TEST_CASE(PTA_MBOX_TEST_SYNC, test_sync_not_acquired),
 	TEST_CASE(PTA_MBOX_TEST_SYNC, test_sync_recv_not_supported),
 	TEST_CASE(PTA_MBOX_TEST_SYNC, test_sync_driver_error),
 	TEST_CASE(PTA_MBOX_TEST_SYNC, test_sync_exceptions_masked),

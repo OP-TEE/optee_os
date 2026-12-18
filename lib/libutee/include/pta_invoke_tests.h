@@ -145,7 +145,7 @@
 #define PTA_MBOX_TEST_ALL		0
 /* Controller registration */
 #define PTA_MBOX_TEST_REGISTER		1
-/* Channel request and release */
+/* Channel acquisition and release */
 #define PTA_MBOX_TEST_CHANNEL		2
 /* Synchronous send and receive */
 #define PTA_MBOX_TEST_SYNC		3
