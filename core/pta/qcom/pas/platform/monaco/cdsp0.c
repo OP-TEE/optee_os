@@ -17,7 +17,6 @@
 #include "cdsp0.h"
 
 #define TURING_QDSP6SS			0x02300000
-#define TURING_QDSP6SS_RET_CFG		0x0230001c
 
 static const struct fw_rsc_devmem turing_mem_res[] = {
 	{ .name = "gcc_gpll0_3", .flags = IOMMU_READ,
@@ -224,7 +223,7 @@ static TEE_Result cdsp0_fw_start(struct qcom_pas_data *data)
 	/* Program firmware */
 	io_write32(base + TURING_QDSP6SS + QDSP6SS_RST_EVB, data->fw_base >> 4);
 	/* Keep the retention registers through later core resets */
-	io_write32(base + TURING_QDSP6SS_RET_CFG, 0);
+	io_write32(base + TURING_QDSP6SS + QDSP6SS_RET_CFG, 0);
 	dsb();
 
 	/*
