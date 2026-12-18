@@ -9,8 +9,9 @@
 #include <string.h>
 #include <trace.h>
 
-#include <hwkm.h>
-#include <hwkm_errno.h>
+#include <drivers/hwkm.h>
+#include <drivers/hwkm_errno.h>
+#include <hwkm_priv.h>
 
 #define HWKM_HUK_MKS_CTX	"OPTEE_HUK_HWKM_V1_MKS"
 #define HWKM_HUK_L3_CTX		"OPTEE_HUK_HWKM_V1_L3"
@@ -291,7 +292,7 @@ TEE_Result tee_otp_get_hw_unique_key(struct tee_hw_unique_key *hwkey)
 	if (!drv)
 		return TEE_ERROR_NOT_SUPPORTED;
 
-	mutex_lock(&drv->hwkm_lock);
+	hwkm_mutex_lock();
 
 	if (drv->hwkm_huk_ready) {
 		memcpy(hwkey->data, drv->hwkm_huk, HW_UNIQUE_KEY_LENGTH);
@@ -312,6 +313,6 @@ TEE_Result tee_otp_get_hw_unique_key(struct tee_hw_unique_key *hwkey)
 	memcpy(hwkey->data, drv->hwkm_huk, HW_UNIQUE_KEY_LENGTH);
 
 out:
-	mutex_unlock(&drv->hwkm_lock);
+	hwkm_mutex_unlock();
 	return res;
 }
