@@ -55,6 +55,7 @@ struct qcom_pll_offsets {
 	uint32_t mode;
 	uint32_t opmode;
 	uint32_t l_val;
+	uint32_t cal_l_val;
 	uint32_t alpha_val;
 	uint32_t alpha_val_u;
 	uint32_t user_ctl;
@@ -103,6 +104,9 @@ TEE_Result qcom_lucidevo_pll_enable(vaddr_t pll_base,
  */
 TEE_Result qcom_spark_pll_enable(vaddr_t pll_base,
 				 const struct qcom_pll_config *cfg);
+
+TEE_Result qcom_lucidfastn6rf_pll_enable(vaddr_t pll_base,
+					 const struct qcom_pll_config *cfg);
 
 #if defined(CFG_QCOM_CLK_CFG)
 /*
