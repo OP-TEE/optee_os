@@ -232,6 +232,7 @@ TEE_Result qcom_clock_enable(enum qcom_clk_group group)
 	case QCOM_CLKS_GPDSP0:
 	case QCOM_CLKS_GPDSP1:
 	case QCOM_CLKS_LMCU:
+	case QCOM_CLKS_LMCU1:
 		return qcom_clock_enable_pas(group);
 	default:
 		EMSG("Unsupported clock group %d", group);
