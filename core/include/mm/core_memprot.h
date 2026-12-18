@@ -71,6 +71,9 @@ bool core_vbuf_is(uint32_t flags, const void *vbuf, size_t len);
  * for specified length of data starting from given physical address.
  * Len parameter can be set to 1 if caller knows that requested (pa + len)
  * doesn`t cross mapping granule boundary.
+ * If more than one mapping of the type covers the range, the first one in
+ * the memory map is used, which may not be the one core_mmu_add_mapping()
+ * returned for it.
  * Returns NULL on failure or a valid virtual address on success.
  */
 void *phys_to_virt(paddr_t pa, enum teecore_memtypes m, size_t len);
