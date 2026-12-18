@@ -2186,6 +2186,11 @@ TEE_Result syscall_cryp_obj_copy(unsigned long dst, unsigned long src)
 	if ((dst_o->info.handleFlags & TEE_HANDLE_FLAG_INITIALIZED) != 0)
 		return TEE_ERROR_BAD_PARAMETERS;
 
+	if (src_o->info.objectSize > dst_o->info.maxObjectSize ||
+	    (dst_o->info.objectType == TEE_TYPE_DATA &&
+	     src_o->info.objectType != TEE_TYPE_DATA))
+		return TEE_ERROR_BAD_PARAMETERS;
+
 	res = tee_obj_attr_copy_from(dst_o, src_o);
 	if (res != TEE_SUCCESS)
 		return res;

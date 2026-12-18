@@ -534,6 +534,14 @@ TEE_Result TEE_CopyObjectAttributes1(TEE_ObjectHandle destObject,
 	res = _utee_cryp_obj_copy((unsigned long)destObject,
 				  (unsigned long)srcObject);
 
+	/*
+	 * With both handles and their states checked above, BAD_PARAMETERS
+	 * from the copy syscall means that the object types or sizes are
+	 * incompatible.
+	 */
+	if (res == TEE_ERROR_BAD_PARAMETERS)
+		return __utee_maskable_panic(res, TEE_PANIC_BAD_PARAMETERS);
+
 exit:
 	if (res != TEE_SUCCESS &&
 	    res != TEE_ERROR_CORRUPT_OBJECT &&
@@ -588,8 +596,23 @@ TEE_Result TEE_OpenPersistentObject(uint32_t storageID, const void *objectID,
 {
 	TEE_Result res;
 	uint32_t obj;
+	const uint32_t valid_flags = TEE_DATA_FLAG_ACCESS_READ |
+					     TEE_DATA_FLAG_ACCESS_WRITE |
+					     TEE_DATA_FLAG_ACCESS_WRITE_META |
+					     TEE_DATA_FLAG_SHARE_READ |
+					     TEE_DATA_FLAG_SHARE_WRITE;
 
 	__utee_check_out_annotation(object, sizeof(*object));
+
+	if (flags & ~valid_flags)
+		TEE_Panic(TEE_ERROR_BAD_PARAMETERS);
+
+	if (objectIDLen > TEE_OBJECT_ID_MAX_LEN) {
+		res = __utee_maskable_panic(TEE_ERROR_BAD_PARAMETERS,
+					    TEE_PANIC_BAD_PARAMETERS);
+		*object = TEE_HANDLE_NULL;
+		return res;
+	}
 
 	res = _utee_storage_obj_open(storageID, objectID, objectIDLen, flags,
 				     &obj);

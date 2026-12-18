@@ -131,6 +131,9 @@
 #define TEE_ERROR_TIME_NOT_SET            0xFFFF5000
 #define TEE_ERROR_TIME_NEEDS_RESET        0xFFFF5001
 
+/* Masked Panic Return Codes */
+#define TEE_PANIC_BAD_PARAMETERS          0xF010FF07
+
 /* Parameter Type Constants */
 #define TEE_PARAM_TYPE_NONE             0
 #define TEE_PARAM_TYPE_VALUE_INPUT      1

@@ -51,6 +51,11 @@ const struct user_ta_property tee_props[] = {
 		USER_TA_PROP_TYPE_U32,
 		&(const uint32_t){TEE_CORE_API_VERSION}
 	},
+	{
+		"gpd.tee.maskState",
+		USER_TA_PROP_TYPE_BOOL,
+		&__utee_panics_masked
+	},
 };
 
 static TEE_Result propset_get(TEE_PropSetHandle h,
