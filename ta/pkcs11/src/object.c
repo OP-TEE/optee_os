@@ -331,6 +331,8 @@ enum pkcs11_rc entry_create_object(struct pkcs11_client *client,
 	rc = serialargs_alloc_get_attributes(&ctrlargs, &template);
 	if (rc)
 		return rc;
+	if (!template)
+		return PKCS11_CKR_ARGUMENTS_BAD;
 
 	if (serialargs_remaining_bytes(&ctrlargs)) {
 		rc = PKCS11_CKR_ARGUMENTS_BAD;
@@ -522,6 +524,8 @@ enum pkcs11_rc entry_find_objects_init(struct pkcs11_client *client,
 	rc = serialargs_alloc_get_attributes(&ctrlargs, &template);
 	if (rc)
 		return rc;
+	if (!template)
+		return PKCS11_CKR_ARGUMENTS_BAD;
 
 	if (serialargs_remaining_bytes(&ctrlargs)) {
 		rc = PKCS11_CKR_ARGUMENTS_BAD;
@@ -783,6 +787,8 @@ enum pkcs11_rc entry_get_attribute_value(struct pkcs11_client *client,
 	rc = serialargs_alloc_get_attributes(&ctrlargs, &template);
 	if (rc)
 		return rc;
+	if (!template)
+		return PKCS11_CKR_ARGUMENTS_BAD;
 
 	if (serialargs_remaining_bytes(&ctrlargs)) {
 		rc = PKCS11_CKR_ARGUMENTS_BAD;
@@ -1034,6 +1040,8 @@ enum pkcs11_rc entry_set_attribute_value(struct pkcs11_client *client,
 	rc = serialargs_alloc_get_attributes(&ctrlargs, &template);
 	if (rc)
 		return rc;
+	if (!template)
+		return PKCS11_CKR_ARGUMENTS_BAD;
 
 	if (serialargs_remaining_bytes(&ctrlargs)) {
 		rc = PKCS11_CKR_ARGUMENTS_BAD;
@@ -1176,6 +1184,8 @@ enum pkcs11_rc entry_copy_object(struct pkcs11_client *client, uint32_t ptypes,
 	rc = serialargs_alloc_get_attributes(&ctrlargs, &template);
 	if (rc)
 		return rc;
+	if (!template)
+		return PKCS11_CKR_ARGUMENTS_BAD;
 
 	if (serialargs_remaining_bytes(&ctrlargs)) {
 		rc = PKCS11_CKR_ARGUMENTS_BAD;
