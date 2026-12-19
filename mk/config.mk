@@ -1238,6 +1238,14 @@ CFG_8250_UART_FLUSH_TIMEOUT_US ?= 10000
 # Enable RTC API
 CFG_DRIVERS_RTC ?= n
 
+# When enabled, embeds a PTA that lets trusted applications wait for a press on
+# a secure button described in the DT (compatible "optee,user-presence-gpio").
+CFG_USER_PRESENCE_PTA ?= n
+# Maximum lifetime of a CFG_USER_PRESENCE_PTA request, in milliseconds.
+CFG_USER_PRESENCE_MAX_TIMEOUT_MS ?= 60000
+$(eval $(call cfg-depends-all,CFG_USER_PRESENCE_PTA, \
+	 CFG_DT CFG_DRIVERS_GPIO CFG_CORE_HAS_GENERIC_TIMER))
+
 # Enable PTA for RTC access from non-secure world
 CFG_RTC_PTA ?= n
 

@@ -12,6 +12,7 @@ srcs-$(CFG_SCP03_PTA) += scp03.c
 srcs-$(CFG_APDU_PTA) += apdu.c
 srcs-$(CFG_SCMI_PTA) += scmi.c
 srcs-$(CFG_HWRNG_PTA) += hwrng.c
+srcs-$(CFG_USER_PRESENCE_PTA) += user_presence.c
 srcs-$(CFG_RTC_PTA) += rtc.c
 srcs-$(CFG_DTPM_MEDIATOR_PTA) += dtpm_mediator.c
 srcs-$(CFG_WIDEVINE_PTA) += widevine.c
