@@ -235,7 +235,7 @@ TEE_Result hoya_nsp_reset(const struct hoya_nsp *nsp)
 		     Q6SS_ALT_RESET_CTL_ALT_ARES_BYPASS_BIT);
 
 	/* Reset the retention logic */
-	io_setbits32(pub_base + TURINGNSP_QDSP6SS_RET_CFG, nsp->ret_cfg_ares);
+	io_setbits32(pub_base + QDSP6SS_RET_CFG, nsp->ret_cfg_ares);
 	if (nsp->ret_cfg_settle_us) {
 		dsb();
 		udelay(nsp->ret_cfg_settle_us);
@@ -294,7 +294,7 @@ hoya_gpdsp_setup_lucidevo(const struct hoya_gpdsp *gpdsp,
 		return res;
 
 	/* Program the debug config register, then enable core clock. */
-	io_write32(pub + TURINGGDSP_QDSP6SS_DBG_CFG, 0);
+	io_write32(pub + QDSP6SS_DBG_CFG, 0);
 	io_setbits32(core_cc + TURINGGDSP_QDSP6SS_CORE_CBCR,
 		     CBCR_BRANCH_ENABLE_BIT);
 
@@ -355,7 +355,7 @@ TEE_Result hoya_gpdsp_reset(const struct hoya_gpdsp *gpdsp)
 	}
 
 	/* Reset the retention logic and let the write settle. */
-	io_setbits32(pub + TURINGGDSP_QDSP6SS_RET_CFG, gpdsp->ret_cfg_ares);
+	io_setbits32(pub + QDSP6SS_RET_CFG, gpdsp->ret_cfg_ares);
 	dsb();
 	udelay(2000);
 
@@ -596,7 +596,7 @@ static TEE_Result lpass_quiesce(vaddr_t lpass_base, vaddr_t sbm,
 	}
 
 	/* Reset the retention flops too. */
-	io_setbits32(pub + LPASS_QDSP6SS_RET_CFG, ret_cfg_ares);
+	io_setbits32(pub + QDSP6SS_RET_CFG, ret_cfg_ares);
 
 	return TEE_SUCCESS;
 }
