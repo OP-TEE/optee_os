@@ -1453,7 +1453,7 @@ static TEE_Result do_caam_decrypt(struct drvcrypt_rsa_ed *rsa_data,
 			goto exit_decrypt;
 		}
 		/* Allocate two temporary buffers used by the CAAM */
-		tmp_1.key_type = CAAM_KEY_PLAIN_TEXT;
+		tmp_1.key_type = get_caam_key_type(key);
 		tmp_1.sec_size = key.p.sec_size;
 		tmp_1.is_blob = false;
 
@@ -1463,7 +1463,7 @@ static TEE_Result do_caam_decrypt(struct drvcrypt_rsa_ed *rsa_data,
 			goto exit_decrypt;
 		}
 
-		tmp_2.key_type = CAAM_KEY_PLAIN_TEXT;
+		tmp_2.key_type = get_caam_key_type(key);
 		tmp_2.sec_size = key.q.sec_size;
 		tmp_2.is_blob = false;
 
