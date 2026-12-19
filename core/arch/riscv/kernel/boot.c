@@ -28,7 +28,6 @@
 #include <rng_support.h>
 #include <sbi.h>
 #include <sbi_mpxy.h>
-#include <sbi_mpxy_rpmi.h>
 #include <stdalign.h>
 #include <stdio.h>
 #include <string.h>
@@ -321,11 +320,9 @@ void __weak boot_init_primary_runtime(void)
 	boot_primary_init_core_ids();
 	boot_primary_init_intc();
 	hart_features_init();
+	sbi_mpxy_init();
 	init_tee_runtime();
 	boot_mem_release_tmp_alloc();
-
-	if (!sbi_mpxy_init())
-		sbi_mpxy_rpmi_probe_channels();
 }
 
 void __weak boot_init_primary_final(void)
