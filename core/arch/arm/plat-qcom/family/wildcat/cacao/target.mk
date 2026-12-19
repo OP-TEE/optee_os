@@ -14,3 +14,6 @@ CFG_TA_RAM_VA_SIZE ?= 0x300000
 
 $(call force,CFG_QCOM_CSRNG,y)
 CFG_WITH_SOFTWARE_PRNG ?= n
+
+$(call force,CFG_EMBED_DTB,y)
+CFG_EMBED_DTB_SOURCE_FILE ?= qcom/cacao-evk.dts
