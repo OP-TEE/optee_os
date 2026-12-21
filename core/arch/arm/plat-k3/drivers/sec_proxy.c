@@ -291,7 +291,7 @@ static TEE_Result k3_sec_proxy_init(void)
 }
 
 static TEE_Result
-k3_sec_proxy_request_channel(struct mbox_controller *ctrl __unused,
+k3_sec_proxy_acquire_channel(struct mbox_controller *ctrl __unused,
 			     const uint32_t *args __unused, size_t args_count,
 			     struct mbox_chan **chan)
 {
@@ -305,7 +305,7 @@ k3_sec_proxy_request_channel(struct mbox_controller *ctrl __unused,
 }
 
 static const struct mbox_controller_ops k3_sec_proxy_ops = {
-	.request_channel = k3_sec_proxy_request_channel,
+	.acquire_channel = k3_sec_proxy_acquire_channel,
 	.send_sync = k3_sec_proxy_send_sync,
 	.recv_sync = k3_sec_proxy_recv_sync,
 };
@@ -327,5 +327,5 @@ TEE_Result ti_sci_mbox_init(struct mbox_chan **chan)
 	if (res)
 		return res;
 
-	return mbox_request_channel(ctrl, NULL, 0, chan);
+	return mbox_acquire_channel(ctrl, NULL, 0, chan);
 }

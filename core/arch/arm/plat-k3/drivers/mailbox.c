@@ -134,7 +134,7 @@ static TEE_Result ti_mailbox_init(void)
 }
 
 static TEE_Result
-ti_mailbox_request_channel(struct mbox_controller *ctrl __unused,
+ti_mailbox_acquire_channel(struct mbox_controller *ctrl __unused,
 			   const uint32_t *args __unused, size_t args_count,
 			   struct mbox_chan **chan)
 {
@@ -148,7 +148,7 @@ ti_mailbox_request_channel(struct mbox_controller *ctrl __unused,
 }
 
 static const struct mbox_controller_ops ti_mailbox_ops = {
-	.request_channel = ti_mailbox_request_channel,
+	.acquire_channel = ti_mailbox_acquire_channel,
 	.send_sync = ti_mailbox_send_sync,
 	.recv_sync = ti_mailbox_recv_sync,
 };
@@ -170,5 +170,5 @@ TEE_Result ti_sci_mbox_init(struct mbox_chan **chan)
 	if (res)
 		return res;
 
-	return mbox_request_channel(ctrl, NULL, 0, chan);
+	return mbox_acquire_channel(ctrl, NULL, 0, chan);
 }
