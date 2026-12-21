@@ -516,7 +516,7 @@
       :                                                                       \
       /* The memory location from which we will load. */                      \
       [__p] "m" (*(__ptr))                                                    \
-      : );                                                                    \
+      : "memory" );                                                                    \
   (__typeof__ (*(__ptr))) __nln_val;                                          \
 }))
 
