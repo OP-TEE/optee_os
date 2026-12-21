@@ -15,6 +15,8 @@ $(call force,CFG_CORE_RESERVED_SHM,n)
 $(call force,CFG_CORE_DYN_SHM,y)
 
 CFG_DT ?= y
+# The external DT is in normal DRAM, written through the caches
+CFG_EXT_DT_CACHED ?= y
 
 # No Zkr and no TRNG driver yet: software PRNG
 $(call force,CFG_WITH_SOFTWARE_PRNG,y)
