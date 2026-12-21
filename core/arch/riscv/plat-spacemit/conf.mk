@@ -12,6 +12,7 @@ $(call force,CFG_RISCV_FPU,y)
 ifeq ($(PLATFORM_FLAVOR),k3)
 CFG_RISCV_ISA_SVPBMT ?= y
 CFG_RISCV_ISA_SVINVAL ?= y
+CFG_RISCV_ISA_ZICBOM ?= y
 endif
 
 $(call force,CFG_CORE_LARGE_PHYS_ADDR,y)
