@@ -8,11 +8,16 @@
 #define _CLK_QCOM_H_
 
 #include <drivers/clk.h>
+#include <mm/core_memprot.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <tee_api_types.h>
 #include <types_ext.h>
 #include <util.h>
+
+/* Core VA of a registered or mapped MMIO range, 0 if there is none. */
+#define QCOM_IO_VA(phys, size) \
+	((vaddr_t)phys_to_virt_io((phys), (size)))
 
 #define REG_POLL_TIMEOUT(_addr, _timeout_us, _delay_us, _retp, _match)	\
 	do {								\
@@ -33,10 +38,16 @@ enum qcom_clk_group {
 	QCOM_CLKS_WPSS,
 	QCOM_CLKS_TURING,
 	QCOM_CLKS_TURING1,
+	QCOM_CLKS_TURING2,
+	QCOM_CLKS_TURING3,
 	QCOM_CLKS_LPASS,
 	QCOM_CLKS_GPDSP0,
 	QCOM_CLKS_GPDSP1,
+	QCOM_CLKS_HPASS0,
+	QCOM_CLKS_HPASS1,
+	QCOM_CLKS_HPASS2,
 	QCOM_CLKS_LMCU,
+	QCOM_CLKS_SOCCP,
 	QCOM_CLKS_MAX,
 };
 
@@ -64,6 +75,8 @@ struct qcom_pll_offsets {
 	uint32_t config_ctl_u1;
 	uint32_t test_ctl;
 	uint32_t test_ctl_u;
+	uint32_t test_ctl_u1;
+	uint32_t test_ctl_u2;
 };
 
 /*
@@ -81,6 +94,8 @@ struct qcom_pll_config {
 	uint32_t config_ctl_u1;
 	uint32_t test_ctl;
 	uint32_t test_ctl_u;
+	uint32_t test_ctl_u1;
+	uint32_t test_ctl_u2;
 	uint32_t user_ctl;
 	uint32_t user_ctl_u;
 	bool frac_mode_mn;		/* false = alpha (default for Q6) */
@@ -103,6 +118,13 @@ TEE_Result qcom_lucidevo_pll_enable(vaddr_t pll_base,
  */
 TEE_Result qcom_spark_pll_enable(vaddr_t pll_base,
 				 const struct qcom_pll_config *cfg);
+
+/*
+ * Configure, lock and enable a Lucid-OLE PLL at @pll_base; returns
+ * TEE_ERROR_TIMEOUT if it fails to lock.
+ */
+TEE_Result qcom_lucidole_pll_enable(vaddr_t pll_base,
+				    const struct qcom_pll_config *cfg);
 
 #if defined(CFG_QCOM_CLK_CFG)
 /*
