@@ -485,6 +485,7 @@ TEE_Result tee_ta_init_user_ta_session(const TEE_UUID *uuid,
 	utc = calloc(1, sizeof(struct user_ta_ctx));
 	if (!utc)
 		return TEE_ERROR_OUT_OF_MEMORY;
+	utc->ta_version = UINT32_MAX;
 
 #ifdef CFG_TA_PAUTH
 	res = crypto_rng_read(pauth_keys, sizeof(pauth_keys));

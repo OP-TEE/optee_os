@@ -26,6 +26,8 @@ struct bin_handle {
 	size_t offs_bytes;
 	size_t size_bytes;
 	bool read_failed;
+	/* Main executable of the initializing TA, as opposed to a library */
+	bool is_main_ta;
 	/*
 	 * Set once file_begin_load() registers this handle as @f's
 	 * loader, so later map_bin() calls for the same binary don't
@@ -258,6 +260,14 @@ TEE_Result ldelf_syscall_open_bin(const TEE_UUID *uuid, size_t uuid_size,
 		goto err;
 	}
 
+	if (is_user_ta_ctx(sess->ctx)) {
+		struct user_ta_ctx *utc = to_user_ta_ctx(sess->ctx);
+
+		if (utc->ta_ctx.is_initializing &&
+		    !memcmp(bb_uuid, &sess->ctx->uuid, sizeof(*bb_uuid)))
+			binh->is_main_ta = true;
+	}
+
 	return TEE_SUCCESS;
 
 err_oom:
@@ -274,6 +284,7 @@ TEE_Result ldelf_syscall_close_bin(unsigned long handle)
 	struct user_mode_ctx *uctx = to_user_mode_ctx(sess->ctx);
 	struct system_ctx *sys_ctx = sess->user_ctx;
 	struct bin_handle *binh = NULL;
+	struct user_ta_ctx *utc = NULL;
 
 	if (!sys_ctx)
 		return TEE_ERROR_BAD_PARAMETERS;
@@ -282,11 +293,33 @@ TEE_Result ldelf_syscall_close_bin(unsigned long handle)
 	if (!binh)
 		return TEE_ERROR_BAD_PARAMETERS;
 
+	if (binh->is_main_ta && is_user_ta_ctx(sess->ctx)) {
+		utc = to_user_ta_ctx(sess->ctx);
+		if (!utc->ta_ctx.is_initializing)
+			utc = NULL;
+	}
+
 	if (binh->offs_bytes < binh->size_bytes) {
 		res = binh->op->read(binh->h, NULL, NULL,
 				     binh->size_bytes - binh->offs_bytes);
 		if (res)
 			binh->read_failed = true;
+	}
+
+	if (!res && !binh->read_failed && utc &&
+	    binh->op->get_version) {
+		uint32_t version = 0;
+
+		res = binh->op->get_version(binh->h, &version);
+		if (res == TEE_ERROR_NOT_SUPPORTED) {
+			DMSG("Main TA has no authenticated version");
+			res = TEE_SUCCESS;
+		} else if (res) {
+			EMSG("Unable to get authenticated TA version: %#"PRIx32,
+			     res);
+		} else {
+			utc->ta_version = version;
+		}
 	}
 
 	/* Binary fully consumed: promote or drop this load's slices. */

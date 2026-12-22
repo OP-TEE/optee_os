@@ -683,6 +683,25 @@ static void ree_fs_ta_close(struct ts_store_handle *h)
 	free(handle);
 }
 
+static TEE_Result ree_fs_ta_get_version(struct ts_store_handle *h,
+					uint32_t *version)
+{
+	struct ree_fs_ta_handle *handle = (struct ree_fs_ta_handle *)h;
+
+	if (!handle) {
+		EMSG("handle is NULL");
+		return TEE_ERROR_BAD_PARAMETERS;
+	}
+
+	if (handle->bs_hdr)
+		*version = handle->bs_hdr->ta_version;
+	else
+		return TEE_ERROR_NOT_SUPPORTED;
+
+	DMSG("REE FS TA version: %u", *version);
+	return TEE_SUCCESS;
+}
+
 #ifndef CFG_REE_FS_TA_BUFFERED
 REGISTER_TA_STORE(9) = {
 	.description = "REE",
@@ -691,6 +710,7 @@ REGISTER_TA_STORE(9) = {
 	.get_tag = ree_fs_ta_get_tag,
 	.read = ree_fs_ta_read,
 	.close = ree_fs_ta_close,
+	.get_version = ree_fs_ta_get_version,
 };
 #endif
 
@@ -711,6 +731,7 @@ struct buf_ree_fs_ta_handle {
 	size_t offs;
 	uint8_t *tag;
 	unsigned int tag_len;
+	uint32_t ta_version; /* UINT32_MAX if unavailable */
 };
 
 static TEE_Result buf_ta_open(const TEE_UUID *uuid,
@@ -770,6 +791,14 @@ static TEE_Result buf_ta_open(const TEE_UUID *uuid,
 	if (res)
 		goto err;
 	ftmn_checkpoint(&ftmn, FTMN_INCR1);
+
+	res = ree_fs_ta_get_version(handle->h, &handle->ta_version);
+	if (res == TEE_ERROR_NOT_SUPPORTED) {
+		DMSG("Buffered TA has no authenticated version");
+		handle->ta_version = UINT32_MAX;
+	} else if (res) {
+		goto err;
+	}
 
 	*h = (struct ts_store_handle *)handle;
 	ree_fs_ta_close(handle->h);
@@ -843,12 +872,25 @@ static void buf_ta_close(struct ts_store_handle *h)
 	free(handle);
 }
 
+static TEE_Result buf_ta_get_version(struct ts_store_handle *h,
+				     uint32_t *version)
+{
+	struct buf_ree_fs_ta_handle *handle = (struct buf_ree_fs_ta_handle *)h;
+
+	if (handle->ta_version == UINT32_MAX)
+		return TEE_ERROR_NOT_SUPPORTED;
+
+	*version = handle->ta_version;
+	return TEE_SUCCESS;
+}
+
 REGISTER_TA_STORE(9) = {
 	.description = "REE [buffered]",
 	.open = buf_ta_open,
 	.get_size = buf_ta_get_size,
 	.get_tag = buf_ta_get_tag,
 	.read = buf_ta_read,
+	.get_version = buf_ta_get_version,
 	.close = buf_ta_close,
 };
 
