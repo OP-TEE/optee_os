@@ -98,8 +98,12 @@ TEE_Result rpmi_reqfwd_retrieve_message(struct rpmi_message *msg,
 		req.start_index += resp->returned;
 	} while (resp->remaining);
 
-	/* The data the header describes must be part of the message */
-	if (msg->header.datalen > total - sizeof(msg->header)) {
+	/*
+	 * The data the header describes must be part of the message, and
+	 * its size a multiple of 4 bytes.
+	 */
+	if (!IS_ALIGNED(msg->header.datalen, sizeof(uint32_t)) ||
+	    msg->header.datalen > total - sizeof(msg->header)) {
 		res = TEE_ERROR_BAD_FORMAT;
 		goto out;
 	}
