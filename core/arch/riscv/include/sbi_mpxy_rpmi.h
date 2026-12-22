@@ -11,8 +11,8 @@
 #ifndef __ASSEMBLER__
 
 #include <compiler.h>
+#include <drivers/rpmi.h>
 #include <encoding.h>
-#include <rpmi.h>
 #include <sbi_mpxy.h>
 #include <stdint.h>
 #include <sys/cdefs.h>

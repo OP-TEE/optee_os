@@ -1,15 +1,31 @@
 // SPDX-License-Identifier: BSD-2-Clause
 /*
- * Copyright (c) 2025 NXP
+ * Copyright 2025-2026 NXP
  */
 
+#include <drivers/rpmi.h>
+#include <drivers/rpmi_channel.h>
+#include <initcall.h>
+#include <inttypes.h>
 #include <riscv.h>
-#include <rpmi.h>
 #include <sbi.h>
 #include <sbi_mpxy.h>
 #include <sbi_mpxy_rpmi.h>
 #include <stdlib.h>
 #include <string.h>
+#include <tee_api_types.h>
+#include <trace.h>
+#include <util.h>
+
+/*
+ * struct mpxy_rpmi_channel - RPMI channel carried by the SBI MPXY extension
+ * @chan:   RPMI channel registered for the service group
+ * @mpxy:   MPXY channel carrying the messages of @chan
+ */
+struct mpxy_rpmi_channel {
+	struct rpmi_channel chan;
+	struct sbi_mpxy_rpmi_channel *mpxy;
+};
 
 struct sbi_mpxy_rpmi_context *sbi_mpxy_rpmi_ctx;
 
@@ -254,3 +270,132 @@ int sbi_mpxy_rpmi_send_data(struct sbi_mpxy_rpmi_channel *channel, void *data)
 
 	return RPMI_SUCCESS;
 }
+
+static TEE_Result
+mpxy_rpmi_send_with_response(struct rpmi_channel *chan, uint32_t service_id,
+			     const void *req, size_t req_len, void *resp,
+			     size_t max_resp_len, size_t *resp_len)
+{
+	struct mpxy_rpmi_channel *c =
+		container_of(chan, struct mpxy_rpmi_channel, chan);
+	unsigned long len = 0;
+	int ret = SBI_ERR_FAILURE;
+
+	ret = sbi_mpxy_send_message_with_response(c->mpxy->channel_id,
+						  service_id, req, req_len,
+						  resp, max_resp_len, &len);
+	if (ret)
+		return sbi_mpxy_to_tee_result(ret);
+
+	*resp_len = len;
+
+	return TEE_SUCCESS;
+}
+
+static const struct rpmi_channel_ops mpxy_rpmi_channel_ops = {
+	.send_with_response = mpxy_rpmi_send_with_response,
+};
+
+static bool mpxy_rpmi_channel_is_usable(struct sbi_mpxy_rpmi_channel *channel)
+{
+	if (!(channel->attrs.capability & SBI_MPXY_CHAN_CAP_SEND_WITH_RESP))
+		return false;
+
+	if (channel->rpmi_attrs.servicegroup_id > UINT16_MAX) {
+		EMSG("MPXY channel %#"PRIx32": bad RPMI service group %#"PRIx32,
+		     channel->channel_id, channel->rpmi_attrs.servicegroup_id);
+		return false;
+	}
+
+	return true;
+}
+
+static bool mpxy_rpmi_channel_is_reqfwd(struct sbi_mpxy_rpmi_channel *channel)
+{
+	return channel->rpmi_attrs.servicegroup_id ==
+	       RPMI_SRVGRP_REQUEST_FORWARD;
+}
+
+/* Let the RPMI drivers reach the service group of the MPXY channel @channel */
+static TEE_Result
+mpxy_rpmi_register_channel(struct sbi_mpxy_rpmi_channel *channel,
+			   unsigned long shmem_size)
+{
+	struct mpxy_rpmi_channel *c = NULL;
+	struct rpmi_channel *chan = NULL;
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	c = calloc(1, sizeof(*c));
+	if (!c)
+		return TEE_ERROR_OUT_OF_MEMORY;
+
+	c->mpxy = channel;
+	chan = &c->chan;
+
+	/* A message is limited by both the shared memory and the channel */
+	chan->ops = &mpxy_rpmi_channel_ops;
+	chan->servicegroup_id = channel->rpmi_attrs.servicegroup_id;
+	chan->spec_version = channel->attrs.msg_proto_version;
+	chan->servicegroup_version = channel->rpmi_attrs.servicegroup_version;
+	chan->max_data_len = MIN(shmem_size, channel->attrs.msg_max_len);
+
+	res = rpmi_channel_register(chan);
+	if (!res)
+		return TEE_SUCCESS;
+
+	if (res != TEE_ERROR_ITEM_NOT_FOUND)
+		EMSG("MPXY channel %#"PRIx32": failed to register RPMI channel",
+		     channel->channel_id);
+
+	/*
+	 * No driver is bound to the RPMI channel, so nothing uses it and it
+	 * is released.
+	 */
+	free(c);
+
+	return TEE_SUCCESS;
+}
+
+/*
+ * Neither RPMI nor the SBI MPXY extension ties a channel to a hart. With
+ * more than one REQUEST_FORWARD channel probed, usable or not, the one a
+ * hart is to use is not known and none of them is registered.
+ */
+static TEE_Result mpxy_rpmi_register_channels(void)
+{
+	struct sbi_mpxy_rpmi_channel *channel = NULL;
+	unsigned long shmem_size = 0;
+	TEE_Result res = TEE_SUCCESS;
+	size_t reqfwd_count = 0;
+	uint32_t i = 0;
+
+	if (!sbi_mpxy_rpmi_ctx || sbi_mpxy_get_shmem_size(&shmem_size))
+		return TEE_SUCCESS;
+
+	for (i = 0; i < sbi_mpxy_rpmi_ctx->channel_count; i++) {
+		channel = &sbi_mpxy_rpmi_ctx->channels[i];
+		if (mpxy_rpmi_channel_is_reqfwd(channel))
+			reqfwd_count++;
+	}
+
+	if (reqfwd_count > 1)
+		EMSG("%zu RPMI REQUEST_FORWARD channels, one is supported",
+		     reqfwd_count);
+
+	for (i = 0; i < sbi_mpxy_rpmi_ctx->channel_count; i++) {
+		channel = &sbi_mpxy_rpmi_ctx->channels[i];
+		if (!mpxy_rpmi_channel_is_usable(channel))
+			continue;
+
+		if (reqfwd_count > 1 && mpxy_rpmi_channel_is_reqfwd(channel))
+			continue;
+
+		res = mpxy_rpmi_register_channel(channel, shmem_size);
+		if (res)
+			return res;
+	}
+
+	return TEE_SUCCESS;
+}
+
+driver_init(mpxy_rpmi_register_channels);
