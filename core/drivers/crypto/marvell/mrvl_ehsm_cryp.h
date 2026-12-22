@@ -85,4 +85,9 @@ TEE_Result mrvl_ehsm_aes_update_payload(const void *src, uint32_t src_len,
 					void *dst, uint32_t dst_len, bool new);
 TEE_Result mrvl_ehsm_aes_final(const void *src, uint32_t src_len,
 			       void *dst, uint32_t dst_len, bool new);
+TEE_Result mrvl_ehsm_hmac_all_in_one(enum ehsm_hash_alg hash_alg,
+				     const void *key, size_t key_len,
+				     const void *src, size_t len,
+				     void *digest, bool endian_swap);
+bool mrvl_ehsm_hmac_supported(void);
 #endif /*__MRVL_EHSM_CRYP_H__*/
