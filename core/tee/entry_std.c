@@ -102,9 +102,12 @@ static TEE_Result set_tmem_param(const struct optee_msg_param_tmem *tmem,
 				 uint32_t attr, struct param_mem *mem)
 {
 	struct mobj __maybe_unused **mobj = NULL;
-	paddr_t pa = READ_ONCE(tmem->buf_ptr);
-	size_t sz = READ_ONCE(tmem->size);
 	struct mobj *rmobj = NULL;
+	paddr_t pa = 0;
+	size_t sz = 0;
+
+	if (ASSIGN_OVERFLOW(READ_ONCE(tmem->buf_ptr), &pa))
+		return TEE_ERROR_SECURITY;
 
 	/*
 	 * Handle NULL memory reference
@@ -115,6 +118,9 @@ static TEE_Result set_tmem_param(const struct optee_msg_param_tmem *tmem,
 		mem->size = 0;
 		return TEE_SUCCESS;
 	}
+
+	if (ASSIGN_OVERFLOW(READ_ONCE(tmem->size), &sz))
+		return TEE_ERROR_SECURITY;
 
 	/* Handle non-contiguous reference from a shared memory area */
 	if (attr & OPTEE_MSG_ATTR_NONCONTIG) {
@@ -159,14 +165,14 @@ static TEE_Result set_rmem_param(const struct optee_msg_param_rmem *rmem,
 {
 	size_t req_size = 0;
 	uint64_t shm_ref = READ_ONCE(rmem->shm_ref);
-	size_t sz = READ_ONCE(rmem->size);
 
 	mem->mobj = mobj_reg_shm_get_by_cookie(shm_ref);
 	if (!mem->mobj)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	mem->offs = READ_ONCE(rmem->offs);
-	mem->size = sz;
+	if (ASSIGN_OVERFLOW(READ_ONCE(rmem->offs), &mem->offs) ||
+	    ASSIGN_OVERFLOW(READ_ONCE(rmem->size), &mem->size))
+		return TEE_ERROR_SECURITY;
 
 	/*
 	 * Check that the supplied offset and size is covered by the
@@ -271,7 +277,8 @@ static void cleanup_shm_refs(const uint64_t *saved_attr,
 		case OPTEE_MSG_ATTR_TYPE_TMEM_INPUT:
 		case OPTEE_MSG_ATTR_TYPE_TMEM_OUTPUT:
 		case OPTEE_MSG_ATTR_TYPE_TMEM_INOUT:
-#ifdef CFG_CORE_DYN_SHM
+#if defined(CFG_CORE_DYN_SHM) || defined(CFG_CORE_FFA)
+		/* FMEM and RMEM share the same message attribute values. */
 		case OPTEE_MSG_ATTR_TYPE_RMEM_INPUT:
 		case OPTEE_MSG_ATTR_TYPE_RMEM_OUTPUT:
 		case OPTEE_MSG_ATTR_TYPE_RMEM_INOUT:
@@ -489,6 +496,8 @@ static void register_shm(struct optee_msg_arg *arg, uint32_t num_params)
 {
 	struct optee_msg_param_tmem *tmem = NULL;
 	struct mobj *mobj = NULL;
+	paddr_t pa = 0;
+	size_t sz = 0;
 
 	arg->ret = TEE_ERROR_BAD_PARAMETERS;
 
@@ -498,8 +507,10 @@ static void register_shm(struct optee_msg_arg *arg, uint32_t num_params)
 		return;
 
 	tmem = &arg->params[0].u.tmem;
-	mobj = msg_param_mobj_from_noncontig(tmem->buf_ptr, tmem->size,
-					     tmem->shm_ref, false);
+	if (ASSIGN_OVERFLOW(READ_ONCE(tmem->buf_ptr), &pa) ||
+	    ASSIGN_OVERFLOW(READ_ONCE(tmem->size), &sz))
+		return;
+	mobj = msg_param_mobj_from_noncontig(pa, sz, tmem->shm_ref, false);
 
 	if (!mobj)
 		return;
@@ -533,7 +544,7 @@ static void __maybe_unused lend_protmem(struct optee_msg_arg *arg,
 	struct mobj *mobj = NULL;
 	uint64_t use_case = 0;
 	uint64_t cookie = 0;
-	paddr_size_t sz = 0;
+	size_t sz = 0;
 	paddr_t pa = 0;
 
 	if (num_params != 2 ||
@@ -544,8 +555,9 @@ static void __maybe_unused lend_protmem(struct optee_msg_arg *arg,
 	use_case = READ_ONCE(arg->params[0].u.value.a);
 	tmem = &arg->params[1].u.tmem;
 	cookie = READ_ONCE(tmem->shm_ref);
-	pa = READ_ONCE(tmem->buf_ptr);
-	sz = READ_ONCE(tmem->size);
+	if (ASSIGN_OVERFLOW(READ_ONCE(tmem->buf_ptr), &pa) ||
+	    ASSIGN_OVERFLOW(READ_ONCE(tmem->size), &sz))
+		goto out;
 
 	switch (use_case) {
 	case MOBJ_USE_CASE_SEC_VIDEO_PLAY:
@@ -620,7 +632,7 @@ static void __maybe_unused get_protmem_config(struct optee_msg_arg *arg,
 		goto out;
 	res = copy_in_params(arg->params, num_params, &param, saved_attr);
 	if (res)
-		goto out;
+		goto out_cleanup;
 	if (param.types != exp_pt) {
 		res = TEE_ERROR_BAD_PARAMETERS;
 		goto out_cleanup;
