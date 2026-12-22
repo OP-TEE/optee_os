@@ -87,6 +87,7 @@ void plat_primary_init_early(void)
 			     SMALL_PAGE_SIZE;
 	vaddr_t ahbc_virt = 0;
 	uint32_t tzm_perm = 0;
+	bool locked = false;
 
 	static_assert(CFG_TZDRAM_SIZE > 0);
 	static_assert(!(CFG_TZDRAM_START % SMALL_PAGE_SIZE));
@@ -108,16 +109,20 @@ void plat_primary_init_early(void)
 		io_write32(ahbc_virt + AHBC_TZP_ACCESS1, AHBC_TZP_HACE);
 	}
 
-	io_write32(ahbc_virt + AHBC_TZM_PERM(0), tzm_perm);
-	io_write32(ahbc_virt + AHBC_TZM_ED(0), end);
-	io_write32(ahbc_virt + AHBC_TZM_ST(0), start);
+	locked = io_read32(ahbc_virt + AHBC_REG_WR_PROT) & AHBC_WR_PROT_TZM1;
+	if (!locked && !(io_read32(ahbc_virt + AHBC_TZM_ST(0)) & BIT(0))) {
+		io_write32(ahbc_virt + AHBC_TZM_PERM(0), tzm_perm);
+		io_write32(ahbc_virt + AHBC_TZM_ED(0), end);
+		io_write32(ahbc_virt + AHBC_TZM_ST(0), start);
+	}
 
 	if (io_read32(ahbc_virt + AHBC_TZM_ST(0)) != start ||
 	    io_read32(ahbc_virt + AHBC_TZM_ED(0)) != end ||
 	    io_read32(ahbc_virt + AHBC_TZM_PERM(0)) != tzm_perm)
 		panic();
 
-	io_write32(ahbc_virt + AHBC_REG_WR_PROT, AHBC_WR_PROT_TZM1);
+	if (!locked)
+		io_write32(ahbc_virt + AHBC_REG_WR_PROT, AHBC_WR_PROT_TZM1);
 	if (!(io_read32(ahbc_virt + AHBC_REG_WR_PROT) & AHBC_WR_PROT_TZM1))
 		panic();
 }
