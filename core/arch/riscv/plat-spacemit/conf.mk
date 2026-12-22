@@ -9,12 +9,19 @@ $(call force,CFG_RV64_core,y)
 # X60 (K1) and X100 (K3) cores: RV64GCV; V is left off for now
 $(call force,CFG_RISCV_ISA_C,y)
 $(call force,CFG_RISCV_FPU,y)
+ifeq ($(PLATFORM_FLAVOR),k3)
+CFG_RISCV_ISA_SVPBMT ?= y
+CFG_RISCV_ISA_SVINVAL ?= y
+CFG_RISCV_ISA_ZICBOM ?= y
+endif
 
 $(call force,CFG_CORE_LARGE_PHYS_ADDR,y)
 $(call force,CFG_CORE_RESERVED_SHM,n)
 $(call force,CFG_CORE_DYN_SHM,y)
 
 CFG_DT ?= y
+# The external DT is in normal DRAM, written through the caches
+CFG_EXT_DT_CACHED ?= y
 
 # No Zkr and no TRNG driver yet: software PRNG
 $(call force,CFG_WITH_SOFTWARE_PRNG,y)
