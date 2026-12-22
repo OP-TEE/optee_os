@@ -13,9 +13,9 @@
 #include <tee_api_types.h>
 
 /*
- * The REQUEST_FORWARD service group keeps the current forwarded message of
- * each hart: a forwarded message is completed on the hart that retrieved
- * it, and the caller must stay on that hart in between.
+ * A forwarded message is completed on the hart that retrieved it, and the
+ * caller must stay on that hart in between. This holds whether the SBI
+ * implementation keeps one current message for the queue or one per hart.
  */
 #if defined(CFG_RISCV_RPMI_REQFWD)
 /*
