@@ -277,10 +277,15 @@ static void cleanup_shm_refs(const uint64_t *saved_attr,
 		case OPTEE_MSG_ATTR_TYPE_TMEM_INPUT:
 		case OPTEE_MSG_ATTR_TYPE_TMEM_OUTPUT:
 		case OPTEE_MSG_ATTR_TYPE_TMEM_INOUT:
-#ifdef CFG_CORE_DYN_SHM
+#if defined(CFG_CORE_DYN_SHM) && !defined(CFG_CORE_FFA)
 		case OPTEE_MSG_ATTR_TYPE_RMEM_INPUT:
 		case OPTEE_MSG_ATTR_TYPE_RMEM_OUTPUT:
 		case OPTEE_MSG_ATTR_TYPE_RMEM_INOUT:
+#endif
+#ifdef CFG_CORE_FFA
+		case OPTEE_MSG_ATTR_TYPE_FMEM_INPUT:
+		case OPTEE_MSG_ATTR_TYPE_FMEM_OUTPUT:
+		case OPTEE_MSG_ATTR_TYPE_FMEM_INOUT:
 #endif
 			mobj_put(param->u[n].mem.mobj);
 			break;
