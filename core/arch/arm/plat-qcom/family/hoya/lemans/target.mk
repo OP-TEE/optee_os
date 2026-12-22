@@ -37,6 +37,14 @@ endif
 
 CFG_QCOM_HWKM ?= y
 
+# Enable the Qualcomm GPCE SHA-256 driver.
+CFG_QCOM_GPCE ?= y
+ifeq ($(CFG_QCOM_GPCE),y)
+CFG_QCOM_GPCE_HASH ?= y
+# Vote CE0-to-DDR interconnect bandwidth around GPCE use.
+CFG_QCOM_GPCE_ICB ?= y
+endif
+
 ifeq ($(CFG_QCOM_PAS_AUTH),y)
 $(call force,CFG_QCOM_FUSE_PTA,y)
 # This chip's OEM_CONFIG2 fuse row has a per-root-cert hash function
