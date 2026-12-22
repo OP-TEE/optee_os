@@ -229,6 +229,12 @@
 #define SUB_OVERFLOW(a, b, res) __compiler_sub_overflow((a), (b), (res))
 #define MUL_OVERFLOW(a, b, res) __compiler_mul_overflow((a), (b), (res))
 
+/*
+ * Assign an integer and return true if it does not fit in *res.
+ * The value of *res is unspecified on overflow.
+ */
+#define ASSIGN_OVERFLOW(a, res) ADD_OVERFLOW((a), 0, (res))
+
 /* Return a signed +1, 0 or -1 value based on data comparison */
 #define CMP_TRILEAN(a, b) \
 	(__extension__({ \
