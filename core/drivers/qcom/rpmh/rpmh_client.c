@@ -78,14 +78,17 @@ static struct rpmh_driver_data driver_state = {
 static bool tcs_is_idle(uint32_t timeout_us)
 {
 	uint64_t timer = timeout_init_us(timeout_us);
+	bool expired = false;
 	bool idle = false;
 
+	/* Sample the deadline before polling so one poll always follows it. */
 	while (true) {
+		expired = timeout_elapsed(timer);
 		if (hal_rpmh_is_tcs_idle(RPMH_AMC_TCS, &idle) ==
 		    HAL_STATUS_SUCCESS && idle)
 			return true;
 
-		if (timeout_elapsed(timer))
+		if (expired)
 			return false;
 
 		udelay(1);
@@ -177,15 +180,18 @@ static bool wait_for_cmd(uint32_t req_id)
 	uint64_t timer = timeout_init_us(RPMH_CMD_COMPLETION_TIMEOUT_US);
 	bool cmd_complete = false;
 	bool tcs_idle = false;
+	bool expired = false;
 
 	if (req_id == 0)
 		return true;
 
-	while (!timeout_elapsed(timer)) {
+	/* Sample the deadline before polling so one poll always follows it. */
+	while (true) {
+		expired = timeout_elapsed(timer);
 		if (hal_rpmh_get_amc_status(RPMH_AMC_TCS, &cmd_complete))
 			cmd_complete = false;
 
-		if (cmd_complete)
+		if (cmd_complete || expired)
 			break;
 
 		udelay(1);
