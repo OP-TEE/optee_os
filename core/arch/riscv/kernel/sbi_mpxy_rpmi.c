@@ -7,8 +7,6 @@
 #include <drivers/rpmi_channel.h>
 #include <initcall.h>
 #include <inttypes.h>
-#include <kernel/misc.h>
-#include <kernel/thread.h>
 #include <riscv.h>
 #include <sbi.h>
 #include <sbi_mpxy.h>
@@ -22,14 +20,11 @@
 /*
  * struct mpxy_rpmi_channel - RPMI channel carried by the SBI MPXY extension
  * @chan:   RPMI channel registered for the service group
- * @mpxy:   MPXY channel the harts share or, by core position, the MPXY
- *          channel of each hart
- * @count:  Number of MPXY channels in @mpxy
+ * @mpxy:   MPXY channel carrying the messages of @chan
  */
 struct mpxy_rpmi_channel {
 	struct rpmi_channel chan;
-	struct sbi_mpxy_rpmi_channel *mpxy[CFG_TEE_CORE_NB_CORE];
-	size_t count;
+	struct sbi_mpxy_rpmi_channel *mpxy;
 };
 
 struct sbi_mpxy_rpmi_context *sbi_mpxy_rpmi_ctx;
@@ -284,21 +279,11 @@ mpxy_rpmi_send_with_response(struct rpmi_channel *chan, uint32_t service_id,
 	struct mpxy_rpmi_channel *c =
 		container_of(chan, struct mpxy_rpmi_channel, chan);
 	unsigned long len = 0;
-	uint32_t exceptions = 0;
 	int ret = SBI_ERR_FAILURE;
-	size_t pos = 0;
 
-	/*
-	 * With one MPXY channel per hart, the hart must not change between
-	 * the choice of its channel and the call.
-	 */
-	exceptions = thread_mask_exceptions(THREAD_EXCP_ALL);
-	if (c->count > 1)
-		pos = get_core_pos();
-	ret = sbi_mpxy_send_message_with_response(c->mpxy[pos]->channel_id,
+	ret = sbi_mpxy_send_message_with_response(c->mpxy->channel_id,
 						  service_id, req, req_len,
 						  resp, max_resp_len, &len);
-	thread_unmask_exceptions(exceptions);
 	if (ret)
 		return sbi_mpxy_to_tee_result(ret);
 
@@ -325,50 +310,27 @@ static bool mpxy_rpmi_channel_is_usable(struct sbi_mpxy_rpmi_channel *channel)
 	return true;
 }
 
-/* Add @channel to @c, which keeps its first MPXY channels by increasing ID */
-static void mpxy_rpmi_add_channel(struct mpxy_rpmi_channel *c,
-				  struct sbi_mpxy_rpmi_channel *channel)
+static bool mpxy_rpmi_channel_is_reqfwd(struct sbi_mpxy_rpmi_channel *channel)
 {
-	size_t n = c->count;
-
-	if (c->count < ARRAY_SIZE(c->mpxy))
-		c->count++;
-
-	while (n && c->mpxy[n - 1]->channel_id > channel->channel_id) {
-		if (n < ARRAY_SIZE(c->mpxy))
-			c->mpxy[n] = c->mpxy[n - 1];
-		n--;
-	}
-
-	if (n < ARRAY_SIZE(c->mpxy))
-		c->mpxy[n] = channel;
+	return channel->rpmi_attrs.servicegroup_id ==
+	       RPMI_SRVGRP_REQUEST_FORWARD;
 }
 
-/* The harts must find the same service group behind their MPXY channel */
-static bool mpxy_rpmi_channels_match(struct sbi_mpxy_rpmi_channel *a,
-				     struct sbi_mpxy_rpmi_channel *b)
+/* Let the RPMI drivers reach the service group of the MPXY channel @channel */
+static TEE_Result
+mpxy_rpmi_register_channel(struct sbi_mpxy_rpmi_channel *channel,
+			   unsigned long shmem_size)
 {
-	return a->attrs.msg_proto_version == b->attrs.msg_proto_version &&
-	       a->attrs.msg_max_len == b->attrs.msg_max_len &&
-	       a->rpmi_attrs.servicegroup_version ==
-	       b->rpmi_attrs.servicegroup_version;
-}
+	struct mpxy_rpmi_channel *c = NULL;
+	struct rpmi_channel *chan = NULL;
+	TEE_Result res = TEE_ERROR_GENERIC;
 
-/* Let the RPMI drivers reach the service group of the MPXY channels of @c */
-static void mpxy_rpmi_register_channel(struct mpxy_rpmi_channel *c,
-				       unsigned long shmem_size)
-{
-	struct sbi_mpxy_rpmi_channel *channel = c->mpxy[0];
-	struct rpmi_channel *chan = &c->chan;
-	size_t n = 0;
+	c = calloc(1, sizeof(*c));
+	if (!c)
+		return TEE_ERROR_OUT_OF_MEMORY;
 
-	for (n = 0; n < c->count; n++) {
-		if (!mpxy_rpmi_channels_match(c->mpxy[n], channel)) {
-			EMSG("MPXY channels %#"PRIx32" and %#"PRIx32" differ",
-			     c->mpxy[n]->channel_id, channel->channel_id);
-			goto err;
-		}
-	}
+	c->mpxy = channel;
+	chan = &c->chan;
 
 	/* A message is limited by both the shared memory and the channel */
 	chan->ops = &mpxy_rpmi_channel_ops;
@@ -377,28 +339,34 @@ static void mpxy_rpmi_register_channel(struct mpxy_rpmi_channel *c,
 	chan->servicegroup_version = channel->rpmi_attrs.servicegroup_version;
 	chan->max_data_len = MIN(shmem_size, channel->attrs.msg_max_len);
 
-	if (!rpmi_channel_register(chan))
-		return;
+	res = rpmi_channel_register(chan);
+	if (!res)
+		return TEE_SUCCESS;
 
-	EMSG("MPXY channel %#"PRIx32": failed to register RPMI channel",
-	     channel->channel_id);
-err:
+	if (res != TEE_ERROR_ITEM_NOT_FOUND)
+		EMSG("MPXY channel %#"PRIx32": failed to register RPMI channel",
+		     channel->channel_id);
+
+	/*
+	 * No driver is bound to the RPMI channel, so nothing uses it and it
+	 * is released.
+	 */
 	free(c);
+
+	return TEE_SUCCESS;
 }
 
 /*
- * The REQUEST_FORWARD service group keeps a current message per hart. It
- * comes with one MPXY channel the harts share or with one per hart, which
- * then follow the core positions by increasing channel ID.
+ * Neither RPMI nor the SBI MPXY extension ties a channel to a hart. With
+ * more than one REQUEST_FORWARD channel probed, usable or not, the one a
+ * hart is to use is not known and none of them is registered.
  */
 static TEE_Result mpxy_rpmi_register_channels(void)
 {
 	struct sbi_mpxy_rpmi_channel *channel = NULL;
-	struct mpxy_rpmi_channel *reqfwd = NULL;
-	struct mpxy_rpmi_channel *c = NULL;
 	unsigned long shmem_size = 0;
+	TEE_Result res = TEE_SUCCESS;
 	size_t reqfwd_count = 0;
-	bool is_reqfwd = false;
 	uint32_t i = 0;
 
 	if (!sbi_mpxy_rpmi_ctx || sbi_mpxy_get_shmem_size(&shmem_size))
@@ -406,41 +374,26 @@ static TEE_Result mpxy_rpmi_register_channels(void)
 
 	for (i = 0; i < sbi_mpxy_rpmi_ctx->channel_count; i++) {
 		channel = &sbi_mpxy_rpmi_ctx->channels[i];
+		if (mpxy_rpmi_channel_is_reqfwd(channel))
+			reqfwd_count++;
+	}
+
+	if (reqfwd_count > 1)
+		EMSG("%zu RPMI REQUEST_FORWARD channels, one is supported",
+		     reqfwd_count);
+
+	for (i = 0; i < sbi_mpxy_rpmi_ctx->channel_count; i++) {
+		channel = &sbi_mpxy_rpmi_ctx->channels[i];
 		if (!mpxy_rpmi_channel_is_usable(channel))
 			continue;
 
-		is_reqfwd = channel->rpmi_attrs.servicegroup_id ==
-			    RPMI_SRVGRP_REQUEST_FORWARD;
-		if (is_reqfwd && reqfwd) {
-			c = reqfwd;
-		} else {
-			c = calloc(1, sizeof(*c));
-			if (!c) {
-				free(reqfwd);
-				return TEE_ERROR_OUT_OF_MEMORY;
-			}
-		}
+		if (reqfwd_count > 1 && mpxy_rpmi_channel_is_reqfwd(channel))
+			continue;
 
-		mpxy_rpmi_add_channel(c, channel);
-		if (is_reqfwd) {
-			reqfwd = c;
-			reqfwd_count++;
-		} else {
-			mpxy_rpmi_register_channel(c, shmem_size);
-		}
+		res = mpxy_rpmi_register_channel(channel, shmem_size);
+		if (res)
+			return res;
 	}
-
-	if (!reqfwd)
-		return TEE_SUCCESS;
-
-	if (reqfwd_count > 1 && reqfwd_count < hartids_count) {
-		EMSG("%zu RPMI REQUEST_FORWARD channels for %zu harts",
-		     reqfwd_count, hartids_count);
-		free(reqfwd);
-		return TEE_SUCCESS;
-	}
-
-	mpxy_rpmi_register_channel(reqfwd, shmem_size);
 
 	return TEE_SUCCESS;
 }
