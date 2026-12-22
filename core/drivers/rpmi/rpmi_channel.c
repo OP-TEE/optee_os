@@ -8,6 +8,7 @@
 #include <inttypes.h>
 #include <io.h>
 #include <scattered_array.h>
+#include <stdbool.h>
 #include <tee_api_types.h>
 #include <trace.h>
 
@@ -44,6 +45,7 @@ TEE_Result rpmi_channel_register(struct rpmi_channel *chan)
 {
 	const struct rpmi_driver *drv = NULL;
 	TEE_Result res = TEE_ERROR_GENERIC;
+	bool bound = false;
 
 	if (!chan || !chan->ops || !chan->ops->send_with_response)
 		return TEE_ERROR_BAD_PARAMETERS;
@@ -56,7 +58,12 @@ TEE_Result rpmi_channel_register(struct rpmi_channel *chan)
 		if (res)
 			EMSG("Failed to probe RPMI driver %s: %#"PRIx32,
 			     drv->name, res);
+		else
+			bound = true;
 	}
+
+	if (!bound)
+		return TEE_ERROR_ITEM_NOT_FOUND;
 
 	return TEE_SUCCESS;
 }

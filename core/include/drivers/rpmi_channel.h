@@ -68,6 +68,9 @@ struct rpmi_driver {
  * Register @chan and probe the drivers of its service group with it. To be
  * called by a transport, during initialization only, once the channel can
  * carry messages.
+ *
+ * Returns TEE_ERROR_ITEM_NOT_FOUND when no driver is bound to @chan, which
+ * the transport may then release.
  */
 TEE_Result rpmi_channel_register(struct rpmi_channel *chan);
 
