@@ -43,6 +43,8 @@
  * Program a CPU RAS error record for later error injection.
  *
  * This is an internal direct request ABI used by SP clients of the RAS LSP.
+ * The request carries error_type in w3, component in w4, and data in w5.
+ * Source and destination endpoint IDs are carried in the FF-A header.
  *
  * error_type selects the processor error class to arm.
  * The current supported values are:
@@ -119,9 +121,9 @@ static void ras_direct_req_handler(struct thread_smc_1_2_regs *args,
 	TEE_Result ret = TEE_ERROR_NOT_SUPPORTED;
 	uint16_t src = FFA_SRC(args->a1);
 	uint16_t dst = FFA_DST(args->a1);
-	uint32_t error_type = args->a5;
-	uint32_t component = args->a6;
-	uint32_t data = args->a7;
+	uint32_t error_type = args->a3;
+	uint32_t component = args->a4;
+	uint32_t data = args->a5;
 
 	ret = ras_injection_handler(error_type, component, data);
 
