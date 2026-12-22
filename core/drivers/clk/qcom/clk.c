@@ -34,6 +34,7 @@ register_phys_mem(MEM_AREA_IO_NSEC, GCC_BASE, GCC_SIZE);
 
 /* PLL_USER_CTL fields */
 #define PLL_USER_CTL_PLLOUT_MAIN_EN	BIT(0)
+#define PLL_USER_CTL_PLLOUT_EVEN_EN	BIT(1)
 #define PLL_USER_CTL_PRE_DIV_SHIFT	22
 #define PLL_USER_CTL_PRE_DIV_MASK	0x01c00000
 #define PLL_USER_CTL_POST_DIV_ODD_MASK	0x0003c000
@@ -166,6 +167,46 @@ TEE_Result qcom_lucidevo_pll_enable(vaddr_t pll_base,
 	return TEE_SUCCESS;
 }
 
+TEE_Result qcom_lucidfastn6rf_pll_enable(vaddr_t pll_base,
+					 const struct qcom_pll_config *cfg)
+{
+	const struct qcom_pll_offsets *offsets = NULL;
+	int ret = 0;
+
+	if (!cfg || !cfg->offsets)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	offsets = cfg->offsets;
+
+	io_write32(pll_base + offsets->config_ctl, cfg->config_ctl);
+	io_write32(pll_base + offsets->config_ctl_u, cfg->config_ctl_u);
+	io_write32(pll_base + offsets->config_ctl_u1, cfg->config_ctl_u1);
+	io_write32(pll_base + offsets->test_ctl, cfg->test_ctl);
+	io_write32(pll_base + offsets->test_ctl_u, cfg->test_ctl_u);
+	io_write32(pll_base + offsets->user_ctl, cfg->user_ctl);
+	io_write32(pll_base + offsets->user_ctl_u, cfg->user_ctl_u);
+
+	io_mask32(pll_base + offsets->l_val, cfg->l_val, PLL_L_VAL_L_MASK);
+	io_mask32(pll_base + offsets->cal_l_val, cfg->cal_l_val,
+		  PLL_L_VAL_L_MASK);
+	io_write32(pll_base + offsets->alpha_val, cfg->alpha_val);
+
+	io_write32(pll_base + offsets->opmode, PLL_OPMODE_RUN);
+	io_setbits32(pll_base + offsets->mode, PLL_MODE_RESET_N);
+
+	REG_POLL_TIMEOUT(pll_base + offsets->mode, QCOM_CLK_POLL_TIMEOUT_US,
+			 QCOM_CLK_POLL_DELAY_US, &ret, pll_locked);
+	if (ret < 0)
+		return TEE_ERROR_TIMEOUT;
+
+	io_setbits32(pll_base + offsets->mode, PLL_MODE_OUTCTRL);
+	io_setbits32(pll_base + offsets->user_ctl,
+		     PLL_USER_CTL_PLLOUT_MAIN_EN |
+		     PLL_USER_CTL_PLLOUT_EVEN_EN);
+
+	return TEE_SUCCESS;
+}
+
 TEE_Result qcom_clock_set_rate(vaddr_t cfg_rcgr, vaddr_t cmd_rcgr,
 			       uint32_t cfg_value)
 {
@@ -191,6 +232,7 @@ TEE_Result qcom_clock_enable(enum qcom_clk_group group)
 	case QCOM_CLKS_GPDSP0:
 	case QCOM_CLKS_GPDSP1:
 	case QCOM_CLKS_LMCU:
+	case QCOM_CLKS_LMCU1:
 		return qcom_clock_enable_pas(group);
 	default:
 		EMSG("Unsupported clock group %d", group);
