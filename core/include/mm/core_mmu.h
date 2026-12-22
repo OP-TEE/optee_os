@@ -292,6 +292,8 @@ extern unsigned long default_nsec_shm_paddr;
 extern unsigned long default_nsec_shm_size;
 #endif
 
+extern vaddr_t core_mmu_linear_map_end;
+
 /*
  * Physical load address of OP-TEE updated during boot if needed to reflect
  * the value used.
@@ -304,6 +306,7 @@ extern const unsigned long core_mmu_tee_load_pa;
 
 void core_init_mmu_map(unsigned long seed, struct core_mmu_config *cfg);
 void core_init_mmu_regs(struct core_mmu_config *cfg);
+void core_mmu_init_uref_base(struct memory_map *mem_map);
 /* Copy static memory map from temporary boot_mem to heap */
 void core_mmu_save_mem_map(void);
 
