@@ -237,6 +237,8 @@ $(call force,CFG_WITH_SOFTWARE_PRNG,n)
 else ifeq ($(CFG_INSECURE),n)
 $(error CFG_INSECURE=n requires CFG_RK3576_RKRNG=y)
 endif
+
+$(call force,CFG_ROCKCHIP_OTP,y)
 endif
 
 ifeq ($(platform-flavor-armv8),1)
