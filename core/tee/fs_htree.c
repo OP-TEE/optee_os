@@ -818,17 +818,23 @@ TEE_Result tee_fs_htree_sync_to_storage(struct tee_fs_htree **ht_arg,
 {
 	TEE_Result res;
 	struct tee_fs_htree *ht = *ht_arg;
-	void *ctx;
+	void *ctx = NULL;
 
 	if (!ht)
 		return TEE_ERROR_CORRUPT_OBJECT;
 
-	if (!ht->dirty)
+	if (!ht->dirty) {
+		if (hash)
+			memcpy(hash, ht->root.node.hash,
+			       sizeof(ht->root.node.hash));
+		if (counter)
+			*counter = ht->head.counter;
 		return TEE_SUCCESS;
+	}
 
 	res = crypto_hash_alloc_ctx(&ctx, TEE_FS_HTREE_HASH_ALG);
 	if (res != TEE_SUCCESS)
-		return res;
+		goto out;
 
 	res = htree_traverse_post_order(ht, htree_sync_node_to_storage, ctx);
 	if (res != TEE_SUCCESS)
@@ -934,8 +940,10 @@ TEE_Result tee_fs_htree_read_block(struct tee_fs_htree **ht_arg,
 		return TEE_ERROR_CORRUPT_OBJECT;
 
 	res = get_block_node(ht, false, block_num, &node);
-	if (res != TEE_SUCCESS)
-		goto out;
+	if (res != TEE_SUCCESS) {
+		tee_fs_htree_close(ht_arg);
+		return res;
+	}
 
 	block_vers = !!(node->node.flags & HTREE_NODE_COMMITTED_BLOCK);
 	res = ht->stor->rpc_read_init(ht->stor_aux, &op,
@@ -948,8 +956,8 @@ TEE_Result tee_fs_htree_read_block(struct tee_fs_htree **ht_arg,
 	if (res != TEE_SUCCESS)
 		goto out;
 	if (len != ht->stor->block_size) {
-		res = TEE_ERROR_CORRUPT_OBJECT;
-		goto out;
+		tee_fs_htree_close(ht_arg);
+		return TEE_ERROR_CORRUPT_OBJECT;
 	}
 
 	res = authenc_init(&ctx, TEE_MODE_DECRYPT, ht, &node->node,
@@ -959,9 +967,13 @@ TEE_Result tee_fs_htree_read_block(struct tee_fs_htree **ht_arg,
 
 	res = authenc_decrypt_final(ctx, node->node.tag, enc_block,
 				    ht->stor->block_size, block);
-out:
 	if (res != TEE_SUCCESS)
 		tee_fs_htree_close(ht_arg);
+	return res;
+out:
+	/* An RPC or crypto setup error does not prove file corruption. */
+	if (res == TEE_ERROR_CORRUPT_OBJECT || res == TEE_ERROR_SECURITY)
+		return TEE_ERROR_STORAGE_NOT_AVAILABLE;
 	return res;
 }
 
@@ -980,6 +992,7 @@ TEE_Result tee_fs_htree_truncate(struct tee_fs_htree **ht_arg, size_t block_num)
 		assert(!node->child[0] && !node->child[1]);
 		assert(node->parent);
 		assert(node->parent->child[node->id & 1] == node);
+		node->parent->dirty = true;
 		node->parent->child[node->id & 1] = NULL;
 		free(node);
 		ht->imeta.max_node_id--;
