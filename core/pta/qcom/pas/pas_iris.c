@@ -24,16 +24,6 @@
 #define WRAPPER_TZ_SEC_NONPIX_START_ADDR	0x000c1030
 #define WRAPPER_TZ_SEC_NONPIX_END_ADDR		0x000c1034
 
-/*
- * Content protection (CP) windows in the device address space of the core,
- * end exclusive: the CP window starts at 0 and holds the firmware, the CP
- * non-pixel window lies inside it, above the firmware. This is the layout
- * Linux passes to the stock firmware for SC7280 and SM8550 (SA8775P).
- */
-#define IRIS_CP_END			0x25800000
-#define IRIS_CP_NONPIX_START		0x01000000
-#define IRIS_CP_NONPIX_END		0x25800000
-
 /* Largest seed accepted */
 #define SEED_MAX_SIZE		SMALL_PAGE_SIZE
 /* Each 32-bit word of a seed holds this until the seed is filled */
