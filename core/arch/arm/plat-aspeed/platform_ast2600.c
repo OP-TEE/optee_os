@@ -51,6 +51,7 @@ register_phys_mem(MEM_AREA_IO_SEC, AHBC_BASE, SMALL_PAGE_SIZE);
 register_phys_mem(MEM_AREA_IO_NSEC, SCU_BASE, SMALL_PAGE_SIZE);
 
 #define AHBC_REG_WR_PROT	0x204
+#define AHBC_WR_PROT_TZM1	BIT(16)
 #define AHBC_TZP_ACCESS1	0x280
 #define AHBC_TZP_HACE		BIT(20)
 #define AHBC_TZM_ST(i)		(0x300 + ((i) * 0x10))
@@ -80,6 +81,10 @@ void plat_console_init(void)
 
 void plat_primary_init_early(void)
 {
+	const uint32_t start = CFG_TZDRAM_START | BIT(0);
+	/* AHBC304 stores the inclusive last page in bits [31:12]. */
+	const uint32_t end = CFG_TZDRAM_START + CFG_TZDRAM_SIZE -
+			     SMALL_PAGE_SIZE;
 	vaddr_t ahbc_virt = 0;
 	uint32_t tzm_perm = 0;
 
@@ -104,9 +109,15 @@ void plat_primary_init_early(void)
 	}
 
 	io_write32(ahbc_virt + AHBC_TZM_PERM(0), tzm_perm);
-	io_write32(ahbc_virt + AHBC_TZM_ED(0),
-		   CFG_TZDRAM_START + CFG_TZDRAM_SIZE - 1);
-	io_write32(ahbc_virt + AHBC_TZM_ST(0),
-		   CFG_TZDRAM_START | BIT(0));
-	io_write32(ahbc_virt + AHBC_REG_WR_PROT, BIT(16));
+	io_write32(ahbc_virt + AHBC_TZM_ED(0), end);
+	io_write32(ahbc_virt + AHBC_TZM_ST(0), start);
+
+	if (io_read32(ahbc_virt + AHBC_TZM_ST(0)) != start ||
+	    io_read32(ahbc_virt + AHBC_TZM_ED(0)) != end ||
+	    io_read32(ahbc_virt + AHBC_TZM_PERM(0)) != tzm_perm)
+		panic();
+
+	io_write32(ahbc_virt + AHBC_REG_WR_PROT, AHBC_WR_PROT_TZM1);
+	if (!(io_read32(ahbc_virt + AHBC_REG_WR_PROT) & AHBC_WR_PROT_TZM1))
+		panic();
 }
