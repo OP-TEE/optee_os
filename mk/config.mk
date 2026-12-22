@@ -616,6 +616,10 @@ CFG_TEE_CORE_EMBED_INTERNAL_TESTS ?= $(CFG_ENABLE_EMBEDDED_TESTS)
 CFG_TRANSFER_LIST_TEST ?= $(call cfg-all-enabled,CFG_TRANSFER_LIST \
 			    CFG_TEE_CORE_EMBED_INTERNAL_TESTS)
 
+# Embed mailbox framework self tests when the framework is enabled
+CFG_MBOX_TEST ?= $(call cfg-all-enabled,CFG_DRIVERS_MAILBOX \
+		    CFG_TEE_CORE_EMBED_INTERNAL_TESTS)
+
 # Compiles bget_main_test() to be called from a test TA
 CFG_TA_BGET_TEST ?= $(CFG_ENABLE_EMBEDDED_TESTS)
 
@@ -627,6 +631,7 @@ CFG_DT_DRIVER_EMBEDDED_TEST ?= n
 ifeq ($(CFG_DT_DRIVER_EMBEDDED_TEST),y)
 CFG_DRIVERS_CLK ?= y
 CFG_DRIVERS_GPIO ?= y
+CFG_DRIVERS_MAILBOX ?= y
 CFG_DRIVERS_RSTCTRL ?= y
 CFG_DRIVERS_CLK_EARLY_PROBE ?= n
 $(call force,CFG_DRIVERS_DT_RECURSIVE_PROBE,n,Mandated by CFG_DT_DRIVER_EMBEDDED_TEST)
@@ -1022,6 +1027,11 @@ CFG_DRIVERS_GPIO ?= n
 
 # When enabled, CFG_DRIVERS_I2C provides I2C controller and devices support.
 CFG_DRIVERS_I2C ?= n
+
+# When enabled, CFG_DRIVERS_MAILBOX embeds a mailbox framework in OP-TEE core
+# to let drivers exchange messages with remote processors through the mailbox
+# controllers of the platform.
+CFG_DRIVERS_MAILBOX ?= n
 
 # When enabled, CFG_DRIVERS_NVMEM provides a framework to register nvmem
 # providers and allow consumer drivers to get NVMEM cells using the Device Tree.

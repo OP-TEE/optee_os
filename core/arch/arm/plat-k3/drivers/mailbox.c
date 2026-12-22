@@ -4,6 +4,8 @@
  * Copyright (C) 2025 Texas Instruments Incorporated - https://www.ti.com/
  */
 
+#include <drivers/mailbox.h>
+#include <drivers/mailbox_controller.h>
 #include <io.h>
 #include <kernel/delay.h>
 #include <mm/core_memprot.h>
@@ -21,6 +23,7 @@ static vaddr_t mailbox_tx_base;
 static vaddr_t mailbox_rx_base;
 static vaddr_t mailbox_tx_sram_va;
 static vaddr_t mailbox_rx_sram_va;
+static struct mbox_chan ti_mailbox_chan;
 
 static TEE_Result ti_mailbox_poll_rx_status(void)
 {
@@ -36,8 +39,10 @@ static TEE_Result ti_mailbox_poll_rx_status(void)
 	return TEE_SUCCESS;
 }
 
-TEE_Result ti_sci_transport_send(const struct ti_sci_msg *msg)
+static TEE_Result ti_mailbox_send_sync(const struct mbox_chan *chan __unused,
+				       void *req)
 {
+	const struct ti_sci_msg *msg = req;
 	uint32_t num_bytes = 0;
 	paddr_t phys_addr = 0;
 
@@ -62,8 +67,10 @@ TEE_Result ti_sci_transport_send(const struct ti_sci_msg *msg)
 	return TEE_SUCCESS;
 }
 
-TEE_Result ti_sci_transport_recv(struct ti_sci_msg *msg)
+static TEE_Result ti_mailbox_recv_sync(const struct mbox_chan *chan __unused,
+				       void *req)
 {
+	struct ti_sci_msg *msg = req;
 	uint32_t num_bytes = 0;
 	uint64_t recv_pa = 0;
 	vaddr_t recv_offset = 0;
@@ -97,7 +104,7 @@ TEE_Result ti_sci_transport_recv(struct ti_sci_msg *msg)
 	return TEE_SUCCESS;
 }
 
-TEE_Result ti_sci_transport_init(void)
+static TEE_Result ti_mailbox_init(void)
 {
 	mailbox_rx_base = core_mmu_get_va(TI_MAILBOX_RX_BASE,
 					  MEM_AREA_IO_SEC,
@@ -124,4 +131,44 @@ TEE_Result ti_sci_transport_init(void)
 		return TEE_ERROR_OUT_OF_MEMORY;
 
 	return TEE_SUCCESS;
+}
+
+static TEE_Result
+ti_mailbox_acquire_channel(struct mbox_controller *ctrl __unused,
+			   const uint32_t *args __unused, size_t args_count,
+			   struct mbox_chan **chan)
+{
+	/* A single channel to the TISCI firmware, without specifier */
+	if (args_count)
+		return TEE_ERROR_BAD_PARAMETERS;
+
+	*chan = &ti_mailbox_chan;
+
+	return TEE_SUCCESS;
+}
+
+static const struct mbox_controller_ops ti_mailbox_ops = {
+	.acquire_channel = ti_mailbox_acquire_channel,
+	.send_sync = ti_mailbox_send_sync,
+	.recv_sync = ti_mailbox_recv_sync,
+};
+
+static const struct mbox_controller_desc ti_mailbox_desc = {
+	.ops = &ti_mailbox_ops,
+};
+
+TEE_Result ti_sci_mbox_init(struct mbox_chan **chan)
+{
+	struct mbox_controller *ctrl = NULL;
+	TEE_Result res = TEE_SUCCESS;
+
+	res = ti_mailbox_init();
+	if (res)
+		return res;
+
+	res = mbox_controller_register(&ctrl, &ti_mailbox_desc);
+	if (res)
+		return res;
+
+	return mbox_acquire_channel(ctrl, NULL, 0, chan);
 }
