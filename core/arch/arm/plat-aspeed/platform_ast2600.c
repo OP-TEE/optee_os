@@ -3,6 +3,7 @@
  * Copyright (c) 2021, Aspeed Technology Inc.
  */
 
+#include <assert.h>
 #include <console.h>
 #include <drivers/gic.h>
 #include <drivers/serial8250_uart.h>
@@ -81,6 +82,15 @@ void plat_primary_init_early(void)
 {
 	vaddr_t ahbc_virt = 0;
 	uint32_t tzm_perm = 0;
+
+	static_assert(CFG_TZDRAM_SIZE > 0);
+	static_assert(!(CFG_TZDRAM_START % SMALL_PAGE_SIZE));
+	static_assert(!(CFG_TZDRAM_SIZE % SMALL_PAGE_SIZE));
+	static_assert(CFG_TZDRAM_START >= CFG_DRAM_BASE);
+	static_assert((uint64_t)CFG_TZDRAM_START + CFG_TZDRAM_SIZE <=
+		      BIT64(32));
+	static_assert((uint64_t)CFG_TZDRAM_START + CFG_TZDRAM_SIZE <=
+		      (uint64_t)CFG_DRAM_BASE + CFG_DRAM_SIZE);
 
 	ahbc_virt = core_mmu_get_va(AHBC_BASE,
 				    MEM_AREA_IO_SEC, SMALL_PAGE_SIZE);
