@@ -45,6 +45,7 @@ enum qcom_rpm_resource_type {
 	QCOM_RPM_BUS_SLAVE_REQ = QCOM_RPM_FOURCC('b', 's', 'l', 'v'),
 	QCOM_RPM_BUS_MASTER_REQ = QCOM_RPM_FOURCC('b', 'm', 'a', 's'),
 	QCOM_RPM_BUS_SPDM_CLK_REQ = QCOM_RPM_FOURCC('b', 's', 'p', 'c'),
+	QCOM_RPM_RWCX_REQ = QCOM_RPM_FOURCC('r', 'w', 'c', 'x'),
 	QCOM_RPM_SMPS_A_REQ = QCOM_RPM_FOURCC('s', 'm', 'p', 'a'),
 	QCOM_RPM_LDO_A_REQ = QCOM_RPM_FOURCC('l', 'd', 'o', 'a'),
 	QCOM_RPM_NCP_A_REQ = QCOM_RPM_FOURCC('n', 'c', 'p', 'a'),
@@ -57,6 +58,9 @@ enum qcom_rpm_resource_type {
 	QCOM_RPM_CLK_BUFFER_B_REQ = QCOM_RPM_FOURCC('c', 'l', 'k', 'b'),
 	QCOM_RPM_OCMEM_POWER_REQ = QCOM_RPM_FOURCC('o', 'c', 'm', 'p'),
 };
+
+#define QCOM_RPM_KEY_VLVL	QCOM_RPM_FOURCC('v', 'l', 'v', 'l')
+#define QCOM_RPM_KEY_KHZ	QCOM_RPM_FOURCC('K', 'H', 'z', '\0')
 
 struct qcom_rpm_kvp {
 	uint32_t key;
