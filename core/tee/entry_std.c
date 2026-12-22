@@ -620,7 +620,7 @@ static void __maybe_unused get_protmem_config(struct optee_msg_arg *arg,
 		goto out;
 	res = copy_in_params(arg->params, num_params, &param, saved_attr);
 	if (res)
-		goto out;
+		goto out_cleanup;
 	if (param.types != exp_pt) {
 		res = TEE_ERROR_BAD_PARAMETERS;
 		goto out_cleanup;
