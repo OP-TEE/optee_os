@@ -23,18 +23,8 @@ register_phys_mem(MEM_AREA_IO_NSEC, RPMH_PDC_GPDSP1_BASE, RPMH_PDC_GPDSP1_SIZE);
 register_phys_mem(MEM_AREA_IO_NSEC, RPMH_PDC_AUDIO_BASE, RPMH_PDC_AUDIO_SIZE);
 register_phys_mem(MEM_AREA_IO_NSEC, TCSR_MUTEX_BASE, TCSR_MUTEX_SIZE);
 
-/* Lucid-EVO PLL register offsets, relative to the PLL register block base. */
-static const struct qcom_pll_offsets lucid_evo_pll_offsets = {
-	.mode = 0x0,
-	.opmode = 0x4,
-	.l_val = 0x10,
-	.alpha_val = 0x14,
-	.user_ctl = 0x18,
-	.user_ctl_u = 0x1c,
-	.config_ctl = 0x20,
-	.config_ctl_u = 0x24,
-	.config_ctl_u1 = 0x28,
-};
+static const struct qcom_pll_offsets lucid_evo_pll_offsets =
+	QCOM_LUCID_EVO_PLL_OFFSETS;
 
 static const struct qcom_pll_config q6_pll_cfg = {
 	.offsets = &lucid_evo_pll_offsets,
@@ -86,7 +76,7 @@ static const struct hoya_nsp cdsp0 = {
 	.pdc_size = RPMH_PDC_COMPUTE_SIZE,
 	.pdc_sync_reset_bit = PDC_SYNC_RESET_COMPUTE_BIT,
 	.restart_bit = COMPUTESS_RESTART_SS_0_BIT,
-	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA_BIT,
+	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA,
 	.ret_cfg_settle_us = 2000,
 };
 
@@ -101,7 +91,7 @@ static const struct hoya_nsp cdsp1 = {
 	.pdc_size = RPMH_PDC_NSP_SIZE,
 	.pdc_sync_reset_bit = PDC_SYNC_RESET_NSP_BIT,
 	.restart_bit = COMPUTESS_RESTART_SS_1_BIT,
-	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA_BIT,
+	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA,
 };
 
 static const struct hoya_gpdsp gpdsp0 = {
@@ -117,7 +107,7 @@ static const struct hoya_gpdsp gpdsp0 = {
 	.pdc_size = RPMH_PDC_GPDSP0_SIZE,
 	.pdc_sync_reset_bit = PDC_SYNC_RESET_GPDSP0_BIT,
 	.restart_bit = GPDSP_RESTART_SS_0_BIT,
-	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA_BIT,
+	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA,
 };
 
 static const struct hoya_gpdsp gpdsp1 = {
@@ -133,7 +123,7 @@ static const struct hoya_gpdsp gpdsp1 = {
 	.pdc_size = RPMH_PDC_GPDSP1_SIZE,
 	.pdc_sync_reset_bit = PDC_SYNC_RESET_GPDSP1_BIT,
 	.restart_bit = GPDSP_RESTART_SS_1_BIT,
-	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA_BIT,
+	.ret_cfg_ares = QDSP6SS_RET_CFG_RET_ARES_ENA,
 };
 
 TEE_Result qcom_clock_enable_pas_processor(enum qcom_clk_group group)
@@ -168,7 +158,7 @@ TEE_Result qcom_clock_pas_reset(enum qcom_clk_group group)
 	case QCOM_CLKS_GPDSP1:
 		return hoya_gpdsp_reset(&gpdsp1);
 	case QCOM_CLKS_LPASS:
-		return hoya_lpass_reset(QDSP6SS_RET_CFG_RET_ARES_ENA_BIT);
+		return hoya_lpass_reset(QDSP6SS_RET_CFG_RET_ARES_ENA);
 	default:
 		return TEE_ERROR_NOT_SUPPORTED;
 	}
