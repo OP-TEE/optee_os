@@ -14,6 +14,7 @@
 #include <kernel/huk_subkey.h>
 #include <kernel/mutex.h>
 #include <kernel/pm.h>
+#include <kernel/tee_common_otp.h>
 #include <libfdt.h>
 #include <mm/core_memprot.h>
 #include <stdint.h>
@@ -1281,6 +1282,19 @@ out:
 
 	return res;
 }
+
+#ifndef CFG_INSECURE
+/*
+ * The HUK is not readable by software, it is only usable through SAES.
+ * When SAES is not probed, the default derivation uses this function.
+ * Fail instead of deriving keys from a known value.
+ */
+__weak TEE_Result
+tee_otp_get_hw_unique_key(struct tee_hw_unique_key *hwkey __unused)
+{
+	return TEE_ERROR_SECURITY;
+}
+#endif
 
 /* Implement hardware HUK derivation using SAES resources */
 TEE_Result huk_subkey_derive(enum huk_subkey_usage usage,
