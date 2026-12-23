@@ -55,12 +55,10 @@
 #define RCGR_SRC_SEL_MASK			GENMASK_32(10, 8)
 
 /* QDSP6SS, relative to the QDSP6SS block */
-#define QDSP6SS_RET_CFG				0x1c
 #define QDSP6SS_CORE_CBCR			0x20
 #define QDSP6SS_XO_CBCR				0x38
 #define QDSP6SS_SLEEP_CBCR			0x3c
 
-#define QDSP6SS_RET_CFG_RET_ARES_ENA		BIT(0)
 #define QDSP6SS_CBCR_CLKEN			BIT(0)
 
 /* MPM, relative to MPM_SSCAON_BASE */
