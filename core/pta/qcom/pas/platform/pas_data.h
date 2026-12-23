@@ -20,7 +20,10 @@ struct qcom_pas_data {
 	size_t size;
 	paddr_t fw_base;
 	size_t fw_size;
-	/* Set once fw_start() succeeds; cleared once fw_shutdown() succeeds. */
+	/*
+	 * Set once fw_start() succeeds; cleared once fw_shutdown() succeeds.
+	 * While set, fw_base and fw_size describe the image it started.
+	 */
 	bool loaded;
 	bool relocatable;
 	enum qcom_clk_group clk_group;
