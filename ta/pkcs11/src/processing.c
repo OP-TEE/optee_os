@@ -243,10 +243,18 @@ enum pkcs11_rc entry_generate_secret(struct pkcs11_client *client,
 	rc = serialargs_alloc_get_one_attribute(&ctrlargs, &proc_params);
 	if (rc)
 		goto out;
+	if (!proc_params) {
+		rc = PKCS11_CKR_ARGUMENTS_BAD;
+		goto out;
+	}
 
 	rc = serialargs_alloc_get_attributes(&ctrlargs, &template);
 	if (rc)
 		goto out;
+	if (!template) {
+		rc = PKCS11_CKR_ARGUMENTS_BAD;
+		goto out;
+	}
 
 	if (serialargs_remaining_bytes(&ctrlargs)) {
 		rc = PKCS11_CKR_ARGUMENTS_BAD;
@@ -439,14 +447,26 @@ enum pkcs11_rc entry_generate_key_pair(struct pkcs11_client *client,
 	rc = serialargs_alloc_get_one_attribute(&ctrlargs, &proc_params);
 	if (rc)
 		goto out;
+	if (!proc_params) {
+		rc = PKCS11_CKR_ARGUMENTS_BAD;
+		goto out;
+	}
 
 	rc = serialargs_alloc_get_attributes(&ctrlargs, &pub_template);
 	if (rc)
 		goto out;
+	if (!pub_template) {
+		rc = PKCS11_CKR_ARGUMENTS_BAD;
+		goto out;
+	}
 
 	rc = serialargs_alloc_get_attributes(&ctrlargs, &priv_template);
 	if (rc)
 		goto out;
+	if (!priv_template) {
+		rc = PKCS11_CKR_ARGUMENTS_BAD;
+		goto out;
+	}
 
 	if (serialargs_remaining_bytes(&ctrlargs)) {
 		rc = PKCS11_CKR_ARGUMENTS_BAD;
@@ -677,11 +697,19 @@ enum pkcs11_rc entry_processing_init(struct pkcs11_client *client,
 			goto out;
 	}
 
-	if (processing_is_tee_symm(proc_params->id))
+	if (processing_is_tee_symm(proc_params->id)) {
+		if (!obj) {
+			rc = PKCS11_CKR_GENERAL_ERROR;
+			goto out;
+		}
 		rc = init_symm_operation(session, function, proc_params, obj);
-	else if (processing_is_tee_asymm(proc_params->id))
+	} else if (processing_is_tee_asymm(proc_params->id)) {
+		if (!obj) {
+			rc = PKCS11_CKR_GENERAL_ERROR;
+			goto out;
+		}
 		rc = init_asymm_operation(session, function, proc_params, obj);
-	else if (processing_is_tee_digest(proc_params->id))
+	} else if (processing_is_tee_digest(proc_params->id))
 		rc = init_digest_operation(session, proc_params);
 	else
 		rc = PKCS11_CKR_MECHANISM_INVALID;
@@ -891,10 +919,16 @@ enum pkcs11_rc entry_processing_key(struct pkcs11_client *client,
 	rc = serialargs_alloc_get_one_attribute(&ctrlargs, &proc_params);
 	if (rc)
 		return rc;
+	if (!proc_params)
+		return PKCS11_CKR_ARGUMENTS_BAD;
 
 	rc = serialargs_alloc_get_attributes(&ctrlargs, &template);
 	if (rc)
 		goto out_free;
+	if (!template) {
+		rc = PKCS11_CKR_ARGUMENTS_BAD;
+		goto out_free;
+	}
 
 	if (serialargs_remaining_bytes(&ctrlargs)) {
 		rc = PKCS11_CKR_ARGUMENTS_BAD;
@@ -1167,6 +1201,8 @@ enum pkcs11_rc entry_wrap_key(struct pkcs11_client *client,
 	rc = serialargs_alloc_get_one_attribute(&ctrlargs, &proc_params);
 	if (rc)
 		return rc;
+	if (!proc_params)
+		return PKCS11_CKR_ARGUMENTS_BAD;
 
 	if (serialargs_remaining_bytes(&ctrlargs)) {
 		rc = PKCS11_CKR_ARGUMENTS_BAD;
