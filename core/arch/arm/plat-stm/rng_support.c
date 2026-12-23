@@ -87,15 +87,11 @@ TEE_Result hw_get_random_bytes(void *buf, size_t len)
 	static uint8_t lfifo[_LOCAL_FIFO_SIZE];     /* local fifo */
 	static int pos;
 
-	static int nbcall;  /* debug purpose - 0 is the initial value*/
-
 	volatile uint32_t tmpval[_LOCAL_FIFO_SIZE/2];
 	int i;
 
 	uint8_t *buffer = buf;
 	size_t buffer_pos = 0;
-
-	nbcall++;
 
 	while (buffer_pos < len) {
 		/* Refill our FIFO */
