@@ -1508,7 +1508,7 @@ out:
 	return rc;
 }
 
-static enum pkcs11_rc check_attrs_misc_integrity(struct obj_attrs *head)
+enum pkcs11_rc check_attrs_misc_integrity(struct obj_attrs *head)
 {
 	if (get_bool(head, PKCS11_CKA_NEVER_EXTRACTABLE) &&
 	    get_bool(head, PKCS11_CKA_EXTRACTABLE)) {

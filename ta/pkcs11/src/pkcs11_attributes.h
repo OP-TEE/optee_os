@@ -129,6 +129,9 @@ create_attributes_from_template(struct obj_attrs **out, void *template,
 				enum pkcs11_mechanism_id proc_mecha,
 				enum pkcs11_class_id template_class);
 
+/* Consistency rules for the attributes of any to-be-created object */
+enum pkcs11_rc check_attrs_misc_integrity(struct obj_attrs *head);
+
 /*
  * The various checks to be performed before a processing:
  * - create a new object in the current token state
