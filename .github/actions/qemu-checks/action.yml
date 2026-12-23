@@ -78,6 +78,7 @@ runs:
           export PLAT=default
         else
           export PLAT=qemu_v8
+          export QEMU_RPMB=y
           export CFG_ATTESTATION_PTA=y
           export CFG_ATTESTATION_PTA_KEY_SIZE=1024
         fi
