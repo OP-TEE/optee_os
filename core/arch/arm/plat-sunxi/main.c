@@ -158,6 +158,7 @@ vaddr_t smc_base(void)
 				     TZC400_REG_SIZE);
 }
 
+#ifndef CFG_SUN8I_T113
 static TEE_Result smc_init(void)
 {
 	vaddr_t base = smc_base();
@@ -180,4 +181,5 @@ static TEE_Result smc_init(void)
 }
 
 driver_init(smc_init);
+#endif /* CFG_SUN8I_T113 */
 #endif /* CFG_TZC380 */

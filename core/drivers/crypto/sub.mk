@@ -21,3 +21,5 @@ subdirs-$(CFG_IMX_ELE) += ele
 subdirs-$(CFG_QCOM_HWKM) += qcom
 
 subdirs-$(CFG_MARVELL_CRYPTO_DRIVER) += marvell
+
+subdirs-$(CFG_SUNXI_CE_CRYPTO_DRIVER) += sunxi_ce
