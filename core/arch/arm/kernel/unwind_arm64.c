@@ -35,8 +35,6 @@
 #include <kernel/unwind.h>
 #include <unw/unwind.h>
 
-#include "unwind_private.h"
-
 #if defined(CFG_CORE_PAUTH)
 void pauth_strip_pac(uint64_t *lr)
 {
