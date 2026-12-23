@@ -116,4 +116,7 @@ void pas_iris_set_non_vcl_thresholds(vaddr_t base);
 /* Write @val to @reg and fail unless it reads back */
 TEE_Result pas_iris_write_check(vaddr_t base, uint32_t reg, uint32_t val);
 
+/* Iris ops of the VPU3 cores (SA8775P, QCS8300) */
+extern const struct qcom_pas_ops pas_iris_vpu3_ops;
+
 #endif /* PAS_IRIS_H */
