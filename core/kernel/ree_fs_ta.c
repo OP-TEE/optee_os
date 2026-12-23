@@ -85,6 +85,12 @@ static const char ta_ver_db[] = "ta_ver.db";
 static const char subkey_ver_db[] = "subkey_ver.db";
 static struct mutex ver_db_mutex = MUTEX_INITIALIZER;
 
+/* Header and first entries of a version database, protected by ver_db_mutex */
+static_assert(CFG_TA_VER_DB_BUF_ENTRIES >= 1);
+static uint8_t ver_db_buf[sizeof(struct ver_db_hdr) +
+			  CFG_TA_VER_DB_BUF_ENTRIES *
+			  sizeof(struct ver_db_entry)];
+
 /*
  * The version floor these databases hold is only meaningful while it
  * cannot be lowered.
@@ -115,6 +121,11 @@ static TEE_Result check_update_version(const char *db_name,
 		.obj_id = (void *)db_name,
 		.obj_id_len = strlen(db_name) + 1,
 	};
+	/* ver_db_buf holds buf_len bytes of the file starting at buf_pos */
+	size_t buf_pos = 0;
+	size_t buf_len = 0;
+	size_t off = 0;
+	const uint8_t *entry = NULL;
 
 	ops = tee_svc_storage_file_ops(ver_db_storage_id());
 	if (!ops)
@@ -133,9 +144,9 @@ static TEE_Result check_update_version(const char *db_name,
 		if (res != TEE_SUCCESS)
 			goto out;
 	} else {
-		len = sizeof(db_hdr);
-
-		res = ops->read(fh, 0, &db_hdr, NULL, &len);
+		/* Read the header and as many entries as fit in one go */
+		buf_len = sizeof(ver_db_buf);
+		res = ops->read(fh, 0, ver_db_buf, NULL, &buf_len);
 		if (res != TEE_SUCCESS)
 			goto out;
 		/*
@@ -143,29 +154,39 @@ static TEE_Result check_update_version(const char *db_name,
 		 * header may not have been written. Write the header to
 		 * complete initialization.
 		 */
-		if (len == 0) {
+		if (buf_len == 0) {
 			res = ops->write(fh, 0, &db_hdr, NULL, sizeof(db_hdr));
 			if (res != TEE_SUCCESS)
 				goto out;
-		} else if (len != sizeof(db_hdr)) {
+		} else if (buf_len < sizeof(db_hdr)) {
 			res = TEE_ERROR_BAD_STATE;
 			goto out;
+		} else {
+			memcpy(&db_hdr, ver_db_buf, sizeof(db_hdr));
 		}
 	}
 
 	for (i = 0; i < db_hdr.nb_entries; i++) {
-		len = sizeof(db_entry);
+		off = sizeof(db_hdr) + (i * sizeof(db_entry));
 
-		res = ops->read(fh, sizeof(db_hdr) + (i * len), &db_entry,
-				NULL, &len);
-		if (res != TEE_SUCCESS) {
-			goto out;
-		} else if (len != sizeof(db_entry)) {
-			res = TEE_ERROR_BAD_STATE;
-			goto out;
+		/* Not in the buffer: read this entry and the ones after it */
+		if (off + sizeof(db_entry) > buf_pos + buf_len) {
+			buf_pos = off;
+			buf_len = CFG_TA_VER_DB_BUF_ENTRIES * sizeof(db_entry);
+
+			res = ops->read(fh, off, ver_db_buf, NULL, &buf_len);
+			if (res != TEE_SUCCESS) {
+				goto out;
+			} else if (buf_len < sizeof(db_entry)) {
+				res = TEE_ERROR_BAD_STATE;
+				goto out;
+			}
 		}
 
-		if (!memcmp(uuid, db_entry.uuid, sizeof(TEE_UUID))) {
+		entry = ver_db_buf + (off - buf_pos);
+		if (!memcmp(uuid, entry + offsetof(struct ver_db_entry, uuid),
+			    sizeof(TEE_UUID))) {
+			memcpy(&db_entry, entry, sizeof(db_entry));
 			entry_found = true;
 			break;
 		}

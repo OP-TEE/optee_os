@@ -408,6 +408,11 @@ $(eval $(call cfg-depends-all,CFG_REE_FS_TA_BUFFERED,CFG_REE_FS_TA))
 CFG_TA_VERSION_DB_RPMB ?= n
 $(eval $(call cfg-depends-all,CFG_TA_VERSION_DB_RPMB,CFG_RPMB_FS))
 
+# Number of entries of a TA version database (ta_ver.db, subkey_ver.db) read
+# together with its header by a single read. A database with more entries is
+# read with more reads.
+CFG_TA_VER_DB_BUF_ENTRIES ?= 20
+
 # When CFG_REE_FS=y:
 # Allow secure storage in the REE FS to be entirely deleted without causing
 # anti-rollback errors. That is, rm /data/tee/dirf.db or rm -rf /data/tee (or
