@@ -59,6 +59,8 @@
  *
  * [in]  params[0].value.a:	Unique 32bit remote processor identifier
  * [out] params[1].value.a:	PAS capability flags
+ * [out] params[1].value.b:	Maximum number of concurrent in-flight images
+ *				(number of subsystems this platform supports)
  */
 #define PTA_QCOM_PAS_CAPABILITIES		2
 

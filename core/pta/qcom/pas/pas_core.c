@@ -123,8 +123,17 @@ TEE_Result pas_platform_is_supported(uint32_t pas_id)
 	return TEE_SUCCESS;
 }
 
-TEE_Result pas_platform_capabilities(uint32_t pas_id __unused)
+TEE_Result pas_platform_capabilities(uint32_t pas_id __unused,
+				     size_t *max_images)
 {
+	/*
+	 * At most one image can be in flight per subsystem the platform
+	 * supports, so the subsystem table size is the metadata slot count
+	 * the TA front-end needs to allocate.
+	 */
+	if (max_images)
+		qcom_pas_platform_subsys(max_images);
+
 	return TEE_SUCCESS;
 }
 

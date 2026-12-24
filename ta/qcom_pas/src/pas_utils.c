@@ -21,7 +21,7 @@ TEE_Result pas_utils_save_metadata(struct qcom_pas_session *s, uint32_t pas_id,
 
 	slot = get_meta_data_slot(s, pas_id);
 	if (!slot) {
-		for (i = 0; i < PAS_MD_SLOTS; i++) {
+		for (i = 0; i < s->slot_count; i++) {
 			if (!s->slots[i].in_use) {
 				slot = &s->slots[i];
 				goto found;

@@ -37,6 +37,8 @@ static TEE_Result qcom_pas_capabilities(uint32_t pt,
 						TEE_PARAM_TYPE_VALUE_OUTPUT,
 						TEE_PARAM_TYPE_NONE,
 						TEE_PARAM_TYPE_NONE);
+	size_t max_images = 0;
+	TEE_Result res = TEE_ERROR_GENERIC;
 
 	if (pt != exp_pt)
 		return TEE_ERROR_BAD_PARAMETERS;
@@ -44,7 +46,10 @@ static TEE_Result qcom_pas_capabilities(uint32_t pt,
 
 	/* Capabilities flags reserved for future use */
 	params[1].value.a = 0;
-	return pas_platform_capabilities(params[0].value.a);
+	res = pas_platform_capabilities(params[0].value.a, &max_images);
+	params[1].value.b = max_images;
+
+	return res;
 }
 
 static TEE_Result qcom_pas_init_image(uint32_t pt,

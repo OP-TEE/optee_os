@@ -9,10 +9,9 @@
 #include <auth/pas_meta.h>
 #include <tee_internal_api.h>
 
-#define PAS_MD_SLOTS		CFG_PAS_MD_SLOTS
-
 struct qcom_pas_session {
-	struct pas_md_slot slots[PAS_MD_SLOTS];
+	struct pas_md_slot *slots;
+	size_t slot_count;
 };
 
 static inline struct pas_md_slot
@@ -20,7 +19,7 @@ static inline struct pas_md_slot
 {
 	size_t i = 0;
 
-	for (i = 0; i < PAS_MD_SLOTS; i++) {
+	for (i = 0; i < s->slot_count; i++) {
 		if (s->slots[i].in_use && s->slots[i].pas_id == pas_id)
 			return &s->slots[i];
 	}

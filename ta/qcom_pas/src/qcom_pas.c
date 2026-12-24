@@ -17,6 +17,30 @@
 static size_t session_refcount;
 static TEE_TASessionHandle pta_session;
 
+/*
+ * Ask the PAS PTA how many images can be in flight at once (one per
+ * subsystem the platform supports).  The session sizes its metadata slot
+ * array from this, so the count is no longer a compile-time constant.
+ */
+static TEE_Result qcom_pas_query_slot_count(size_t *count)
+{
+	const uint32_t pt = TEE_PARAM_TYPES(TEE_PARAM_TYPE_VALUE_INPUT,
+					    TEE_PARAM_TYPE_VALUE_OUTPUT,
+					    TEE_PARAM_TYPE_NONE,
+					    TEE_PARAM_TYPE_NONE);
+	TEE_Param params[TEE_NUM_PARAMS] = { };
+	TEE_Result res = TEE_ERROR_GENERIC;
+
+	res = TEE_InvokeTACommand(pta_session, TEE_TIMEOUT_INFINITE,
+				  PTA_QCOM_PAS_CAPABILITIES, pt, params, NULL);
+	if (res)
+		return res;
+
+	*count = params[1].value.b;
+
+	return TEE_SUCCESS;
+}
+
 static TEE_Result qcom_pas_init_image(struct qcom_pas_session *s, uint32_t pt,
 				      TEE_Param params[TEE_NUM_PARAMS])
 {
@@ -121,6 +145,7 @@ TEE_Result TA_OpenSessionEntryPoint(uint32_t pt,
 	TEE_Result res = TEE_ERROR_GENERIC;
 	struct qcom_pas_session *s = NULL;
 	TEE_Identity id = { };
+	size_t slot_count = 0;
 
 	res = TEE_AllocatePropertyEnumerator(&h);
 	if (res)
@@ -159,6 +184,25 @@ TEE_Result TA_OpenSessionEntryPoint(uint32_t pt,
 		}
 	}
 
+	res = qcom_pas_query_slot_count(&slot_count);
+	if (!res && !slot_count)
+		res = TEE_ERROR_BAD_STATE;
+	if (!res) {
+		s->slots = TEE_Malloc(slot_count * sizeof(*s->slots),
+				      TEE_MALLOC_FILL_ZERO);
+		if (!s->slots)
+			res = TEE_ERROR_OUT_OF_MEMORY;
+	}
+	if (res) {
+		if (!session_refcount) {
+			pas_fuse_close();
+			TEE_CloseTASession(pta_session);
+		}
+		TEE_Free(s);
+		goto out;
+	}
+	s->slot_count = slot_count;
+
 	session_refcount++;
 	*sess_ctx = s;
 
@@ -176,8 +220,9 @@ void TA_CloseSessionEntryPoint(void *sess_ctx)
 	if (s) {
 		size_t i = 0;
 
-		for (i = 0; i < PAS_MD_SLOTS; i++)
+		for (i = 0; i < s->slot_count; i++)
 			TEE_Free(s->slots[i].meta_data);
+		TEE_Free(s->slots);
 		TEE_Free(s);
 	}
 
