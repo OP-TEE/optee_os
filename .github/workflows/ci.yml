@@ -536,10 +536,10 @@ jobs:
               make -j$(nproc) check CFG_ULIBS_SHARED=y
           - name: Xen
             make_commands: |
-              make -j$(nproc) check XEN_BOOT=y
+              make -j$(nproc) check XEN_BOOT=y QEMU_RPMB=n BR2_PACKAGE_OPTEE_CLIENT_EXT_RPMB_EMU=n
           - name: Xen + SPMC_AT_EL=1
             make_commands: |
-              make -j$(nproc) check XEN_BOOT=y SPMC_AT_EL=1
+              make -j$(nproc) check XEN_BOOT=y SPMC_AT_EL=1 QEMU_RPMB=n BR2_PACKAGE_OPTEE_CLIENT_EXT_RPMB_EMU=n
             cache: 'shared-fill'
     steps:
       - name: Checkout

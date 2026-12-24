@@ -78,6 +78,7 @@ runs:
           export PLAT=default
         else
           export PLAT=qemu_v8
+          export QEMU_RPMB=y
           export CFG_ATTESTATION_PTA=y
           export CFG_ATTESTATION_PTA_KEY_SIZE=1024
         fi
@@ -98,6 +99,11 @@ runs:
         rm -rf $TOP/optee_os
         ln -s "$CHECKOUT" $TOP/optee_os
         cd $TOP/build
+        if [ "$PLAT" = qemu_v8 ] && [ "$GITHUB_REPOSITORY" = jforissier/optee_os ] &&
+           [ "$GITHUB_REF" = refs/heads/ci-debian-forky ]; then
+            git fetch --depth=1 https://github.com/jforissier/build.git 0ec7b69c8a2e279f239b493c0b2e3afaf332d0c4
+            git checkout --detach FETCH_HEAD
+        fi
 
         if [ "$ORIG_TOOLCHAIN_SHA" != "$(sha256sum $TOP/build/toolchain.mk)" ]; then
             echo "::notice::Cached toolchain is outdated - rebuilding. Please refresh CI images."

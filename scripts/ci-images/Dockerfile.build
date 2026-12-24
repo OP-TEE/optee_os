@@ -5,7 +5,7 @@
 #
 # [1] https://optee.readthedocs.io/en/latest/building/prerequisites.html
 
-FROM debian:trixie
+FROM debian:forky
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
@@ -16,6 +16,7 @@ RUN apt-get update \
   bison \
   bzip2 \
   ccache \
+  clang \
   cmake \
   cpio \
   crossbuild-essential-armhf \
@@ -31,6 +32,7 @@ RUN apt-get update \
   gettext \
   git \
   gpg \
+  gpg-agent \
   libattr1-dev \
   libcap-ng-dev \
   libglib2.0-dev \
@@ -41,6 +43,8 @@ RUN apt-get update \
   libpixman-1-dev \
   libslirp-dev \
   libssl-dev \
+  lld \
+  llvm \
   lsb-release \
   make \
   ninja-build \
@@ -64,24 +68,15 @@ RUN apt-get update \
   wget \
  && apt-get autoremove -y
 
-# Get latest Clang 20.x version from snapshot server
-# https://github.com/OP-TEE/optee_os/issues/7408
-RUN wget -q https://apt.llvm.org/llvm-snapshot.gpg.key \
- && echo "8b2a587ffd672c4687e7581dad4b2f6c1bb2ad6b480cd9771ba2ff48e0b8c75d  llvm-snapshot.gpg.key" | sha256sum -c \
- && gpg -o /etc/apt/keyrings/llvm-snapshot.gpg --dearmor llvm-snapshot.gpg.key \
- && rm -f llvm-snapshot.gpg.key \
- && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/llvm-snapshot.gpg] http://apt.llvm.org/trixie/ llvm-toolchain-trixie-20 main" | tee /etc/apt/sources.list.d/llvm-snapshot.list > /dev/null \
- && apt-get update && apt-get install -y clang-20 llvm-20 lld-20 \
- && bash -c 'for i in /usr/bin/{clang,clang++,lld,ld.lld,ld64.lld,lld-link,wasm-ld}-20 $(ls /usr/bin/llvm*-20); do tool_name=$(basename $i -20); update-alternatives --install /usr/bin/$tool_name $tool_name $i 100; done'
-
 # Intermediate compatibility:
 # Support old CI jobs to run solely against the build container
-RUN sed -i 's/Components: main/Components: main contrib/g' /etc/apt/sources.list.d/debian.sources \
- && apt-get update \
+RUN apt-get update \
  && apt-get install --no-install-recommends -y \
   android-tools-fastboot \
   qemu-system-arm \
-  repo \
+ && curl -fsSL --retry 5 https://storage.googleapis.com/git-repo-downloads/repo-2.75 -o /usr/local/bin/repo \
+ && echo 'd5a78beb87231cadcab6cf40a4db7ea563db70e67a21c249c99090fed6b448a7  /usr/local/bin/repo' | sha256sum -c \
+ && chmod 755 /usr/local/bin/repo \
  && git config --global user.name "CI user" \
  && git config --global user.email "ci@invalid"
 COPY --chmod=755 scripts/ci-images/get_optee.sh /root
