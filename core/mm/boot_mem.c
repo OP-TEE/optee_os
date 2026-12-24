@@ -62,8 +62,11 @@ static void *mem_alloc_tmp(struct boot_mem_desc *desc, size_t len, size_t align)
 {
 	vaddr_t va = 0;
 
-	if (IS_ENABLED(CFG_CORE_SANITIZE_KADDRESS))
+	if (IS_ENABLED(CFG_CORE_SANITIZE_KADDRESS)) {
 		align = MAX(align, ASAN_BLOCK_SIZE);
+		if (ROUNDUP2_OVERFLOW(len, ASAN_BLOCK_SIZE, &len))
+			panic();
+	}
 
 	assert(desc && desc->mem_start && desc->mem_end);
 	assert(IS_POWER_OF_TWO(align) && !(len % align));
@@ -104,8 +107,11 @@ static void *mem_alloc(struct boot_mem_desc *desc, size_t len, size_t align)
 	vaddr_t va = 0;
 	vaddr_t ve = 0;
 
-	if (IS_ENABLED(CFG_CORE_SANITIZE_KADDRESS))
+	if (IS_ENABLED(CFG_CORE_SANITIZE_KADDRESS)) {
 		align = MAX(align, ASAN_BLOCK_SIZE);
+		if (ROUNDUP2_OVERFLOW(len, ASAN_BLOCK_SIZE, &len))
+			panic();
+	}
 
 	runtime_assert(!IS_ENABLED(CFG_WITH_PAGER));
 	assert(desc && desc->mem_start && desc->mem_end);
