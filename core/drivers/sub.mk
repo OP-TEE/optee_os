@@ -117,6 +117,7 @@ subdirs-$(CFG_DRIVERS_REGULATOR) += regulator
 subdirs-$(CFG_DRIVERS_RSTCTRL) += rstctrl
 subdirs-$(CFG_DRIVERS_REMOTEPROC) += remoteproc
 subdirs-$(CFG_SCMI_MSG_DRIVERS) += scmi-msg
+subdirs-$(CFG_MHU_V3_DRIVERS) += mhu
 subdirs-y += imx
 subdirs-y += pm
 subdirs-y += wdt
