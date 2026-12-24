@@ -1464,3 +1464,7 @@ $(eval $(call cfg-depends-all,CFG_MHU_V3_DRIVERS,CFG_CORE_HAS_GENERIC_TIMER))
 # Arm RSE communication
 CFG_RSE_COMMS ?= n
 $(eval $(call cfg-depends-all,CFG_RSE_COMMS,CFG_MHU_V3_DRIVERS))
+
+# Arm RSE communication test
+CFG_MHU_V3_DRIVERS_TEST ?= n
+$(eval $(call cfg-depends-all,CFG_MHU_V3_DRIVERS_TEST,CFG_RSE_COMMS))
