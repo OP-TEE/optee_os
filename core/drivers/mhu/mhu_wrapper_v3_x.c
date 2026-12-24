@@ -5,14 +5,15 @@
  */
 
 #include <assert.h>
+#include <drivers/mhu.h>
+#include <drivers/mhu_v3_x.h>
+#include <kernel/delay.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <trace.h>
 
-#include <drivers/arm/mhu.h>
-
-#include "mhu_v3_x.h"
-
+#define MHU_TIMEOUT_US		1000000U
 #define MHU_NOTIFY_VALUE	U(1234)
 
 #ifndef ALIGN_UP
@@ -63,6 +64,7 @@ static enum mhu_error_t signal_and_wait_for_clear(
 	struct mhu_v3_x_dev_t *dev;
 	uint8_t num_channels;
 	uint32_t read_val;
+	uint64_t timeout = 0;
 
 	dev = (struct mhu_v3_x_dev_t *)mhu_sender_dev;
 
@@ -77,10 +79,16 @@ static enum mhu_error_t signal_and_wait_for_clear(
 	}
 
 	/* Wait for any pending acknowledgment from transmitter side */
+	timeout = timeout_init_us(MHU_TIMEOUT_US);
 	do {
 		err = mhu_v3_x_doorbell_read(dev, num_channels - 1, &read_val);
 		if (err != MHU_V_3_X_ERR_NONE) {
 			return error_mapping_to_mhu_error_t(err);
+		}
+
+		if ((read_val & value) == value && timeout_elapsed(timeout)) {
+			EMSG("MHU polling timeout");
+			return MHU_ERR_GENERAL;
 		}
 	} while ((read_val & value) == value);
 
@@ -91,10 +99,16 @@ static enum mhu_error_t signal_and_wait_for_clear(
 	}
 
 	/* Wait until receiver side acknowledges the transfer */
+	timeout = timeout_init_us(MHU_TIMEOUT_US);
 	do {
 		err = mhu_v3_x_doorbell_read(dev, num_channels - 1, &read_val);
 		if (err != MHU_V_3_X_ERR_NONE) {
 			return error_mapping_to_mhu_error_t(err);
+		}
+
+		if ((read_val & value) == value && timeout_elapsed(timeout)) {
+			EMSG("MHU polling timeout");
+			return MHU_ERR_GENERAL;
 		}
 	} while ((read_val & value) == value);
 
@@ -108,6 +122,7 @@ static enum mhu_error_t wait_for_signal(
 	struct mhu_v3_x_dev_t *dev;
 	uint32_t read_val;
 	uint8_t num_channels;
+	uint64_t timeout = 0;
 
 	dev = (struct mhu_v3_x_dev_t *)mhu_receiver_dev;
 
@@ -121,10 +136,16 @@ static enum mhu_error_t wait_for_signal(
 		return error_mapping_to_mhu_error_t(err);
 	}
 
+	timeout = timeout_init_us(MHU_TIMEOUT_US);
 	do {
 		err = mhu_v3_x_doorbell_read(dev, num_channels - 1, &read_val);
 		if (err != MHU_V_3_X_ERR_NONE) {
 			return error_mapping_to_mhu_error_t(err);
+		}
+
+		if (read_val != value && timeout_elapsed(timeout)) {
+			EMSG("MHU polling timeout");
+			return MHU_ERR_GENERAL;
 		}
 	} while (read_val != value);
 

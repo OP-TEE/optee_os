@@ -1456,3 +1456,7 @@ CFG_TA_LIBGCC ?= y
 # normal world.
 CFG_CORE_DYN_PROTMEM ?= n
 $(eval $(call cfg-depends-all,CFG_CORE_DYN_PROTMEM,CFG_CORE_DYN_SHM,CFG_SECURE_DATA_PATH))
+
+# Arm MHUv3 driver
+CFG_MHU_V3_DRIVERS ?= n
+$(eval $(call cfg-depends-all,CFG_MHU_V3_DRIVERS,CFG_CORE_HAS_GENERIC_TIMER))

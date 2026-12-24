@@ -8,7 +8,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "mhu_v3_x.h"
+#include <drivers/mhu_v3_x.h>
 
 #include "mhu_v3_x_private.h"
 
