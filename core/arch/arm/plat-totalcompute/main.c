@@ -25,6 +25,11 @@ register_phys_mem_pgdir(MEM_AREA_IO_SEC, GICD_BASE, GIC_DIST_REG_SIZE);
 register_ddr(DRAM0_BASE, DRAM0_SIZE);
 register_ddr(DRAM1_BASE, DRAM1_SIZE);
 
+#ifdef CFG_MHU_V3_DRIVERS
+register_phys_mem_pgdir(MEM_AREA_IO_SEC, MHU_TX_BASE, MHU_REG_SIZE);
+register_phys_mem_pgdir(MEM_AREA_IO_SEC, MHU_RX_BASE, MHU_REG_SIZE);
+#endif
+
 #ifndef CFG_CORE_SEL2_SPMC
 void boot_primary_init_intc(void)
 {

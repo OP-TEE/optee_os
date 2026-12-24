@@ -43,3 +43,7 @@ endif
 CFG_SHMEM_START  ?= 0xfce00000
 CFG_SHMEM_SIZE   ?= 0x00200000
 endif
+
+# MHUv3 driver and RSE communication
+CFG_MHU_V3_DRIVERS ?= n
+
