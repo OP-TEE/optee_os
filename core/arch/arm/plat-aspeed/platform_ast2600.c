@@ -52,6 +52,10 @@ register_phys_mem(MEM_AREA_IO_NSEC, SCU_BASE, SMALL_PAGE_SIZE);
 
 #define AHBC_REG_WR_PROT	0x204
 #define AHBC_WR_PROT_TZM1	BIT(16)
+#define AHBC_WR_PROT_MASTER	BIT(28)
+#define AHBC_WR_PROT_RESET	BIT(29)
+#define AHBC_WR_PROT_ALL	(AHBC_WR_PROT_TZM1 | AHBC_WR_PROT_MASTER | \
+				 AHBC_WR_PROT_RESET)
 #define AHBC_TZP_ACCESS1	0x280
 #define AHBC_TZP_HACE		BIT(20)
 #define AHBC_TZM_ST(i)		(0x300 + ((i) * 0x10))
@@ -121,8 +125,13 @@ void plat_primary_init_early(void)
 	    io_read32(ahbc_virt + AHBC_TZM_PERM(0)) != tzm_perm)
 		panic();
 
-	if (!locked)
-		io_write32(ahbc_virt + AHBC_REG_WR_PROT, AHBC_WR_PROT_TZM1);
-	if (!(io_read32(ahbc_virt + AHBC_REG_WR_PROT) & AHBC_WR_PROT_TZM1))
+	/*
+	 * The AHBC204 bits are write-1-set. Besides the region, lock AHBC200
+	 * and AHBC208 so Non-secure software cannot change master privileges
+	 * or make a CA7 reset clear the TrustZone registers.
+	 */
+	io_write32(ahbc_virt + AHBC_REG_WR_PROT, AHBC_WR_PROT_ALL);
+	if ((io_read32(ahbc_virt + AHBC_REG_WR_PROT) & AHBC_WR_PROT_ALL) !=
+	    AHBC_WR_PROT_ALL)
 		panic();
 }
