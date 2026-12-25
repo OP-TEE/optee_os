@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ *
+ * IQ10 RRD as seen by OP-TEE: only what OP-TEE uses is described.
+ * Node paths are the same as in the kernel's nord.dtsi. Only SoC resources
+ * are described, so the same binary also serves the Nord Ride boards.
+ */
+
+/dts-v1/;
+
+/ {
+	compatible = "qcom,iq10-rrd", "qcom,nord";
+	model = "Qualcomm Technologies, Inc. IQ10 RRD";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0x80000000>,
+		      <0x8 0x80000000 0x7 0x80000000>,
+		      <0x88 0x00000000 0x38 0x00000000>;
+	};
+
+	soc@0 {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges = <0 0 0 0 0x100 0>;
+
+		interrupt-controller@17000000 {
+			compatible = "arm,gic-v3";
+			reg = <0x0 0x17000000 0x0 0x10000>,	/* GICD */
+			      <0x0 0x17080000 0x0 0x480000>;	/* GICR */
+			redistributor-stride = <0x0 0x40000>;
+			interrupt-controller;
+			#address-cells = <0>;
+			#interrupt-cells = <3>;
+		};
+	};
+};
