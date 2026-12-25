@@ -870,6 +870,9 @@ enum pkcs11_rc entry_get_attribute_value(struct pkcs11_client *client,
 
 		/* We don't support getting value of indirect templates */
 		if (pkcs11_attr_has_indirect_attributes(cli_head.id)) {
+			cli_head.size = PKCS11_CK_UNAVAILABLE_INFORMATION;
+			TEE_MemMove(&cli_ref->size, &cli_head.size,
+				    sizeof(cli_head.size));
 			attr_type_invalid = 1;
 			continue;
 		}
