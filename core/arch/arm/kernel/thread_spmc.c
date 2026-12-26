@@ -2533,7 +2533,7 @@ uint32_t thread_rpc_cmd(uint32_t cmd, size_t num_params,
 	return get_rpc_arg_res(arg, num_params, params);
 }
 
-static void thread_rpc_free(unsigned int bt, uint64_t cookie, struct mobj *mobj)
+static void rpc_shm_free(unsigned int bt, uint64_t cookie)
 {
 	struct thread_rpc_arg rpc_arg = { .call = {
 			.w1 = thread_get_tsd()->rpc_target_info,
@@ -2541,20 +2541,23 @@ static void thread_rpc_free(unsigned int bt, uint64_t cookie, struct mobj *mobj)
 		},
 	};
 	struct thread_param param = THREAD_PARAM_VALUE(IN, bt, cookie, 0);
-	uint32_t res2 = 0;
+
+	if (!get_rpc_arg(OPTEE_RPC_CMD_SHM_FREE, 1, &param, NULL))
+		thread_rpc(&rpc_arg);
+}
+
+static void thread_rpc_free(unsigned int bt, uint64_t cookie, struct mobj *mobj)
+{
 	uint32_t res = 0;
 
 	DMSG("freeing cookie %#"PRIx64, cookie);
 
-	res = get_rpc_arg(OPTEE_RPC_CMD_SHM_FREE, 1, &param, NULL);
-
 	mobj_put(mobj);
-	res2 = mobj_ffa_unregister_by_cookie(cookie);
-	if (res2)
+	res = mobj_ffa_unregister_by_cookie(cookie);
+	if (res)
 		DMSG("mobj_ffa_unregister_by_cookie(%#"PRIx64"): %#"PRIx32,
-		     cookie, res2);
-	if (!res)
-		thread_rpc(&rpc_arg);
+		     cookie, res);
+	rpc_shm_free(bt, cookie);
 }
 
 static struct mobj *thread_rpc_alloc(size_t size, size_t align, unsigned int bt)
@@ -2585,6 +2588,7 @@ static struct mobj *thread_rpc_alloc(size_t size, size_t align, unsigned int bt)
 	if (!mobj) {
 		DMSG("mobj_ffa_get_by_cookie(%#"PRIx64", %#x): failed",
 		     cookie, internal_offset);
+		rpc_shm_free(bt, cookie);
 		return NULL;
 	}
 
@@ -2592,13 +2596,13 @@ static struct mobj *thread_rpc_alloc(size_t size, size_t align, unsigned int bt)
 
 	if (mobj->size < size) {
 		DMSG("Mobj %#"PRIx64": wrong size", cookie);
-		mobj_put(mobj);
+		thread_rpc_free(bt, cookie, mobj);
 		return NULL;
 	}
 
 	if (mobj_inc_map(mobj)) {
 		DMSG("mobj_inc_map(%#"PRIx64"): failed", cookie);
-		mobj_put(mobj);
+		thread_rpc_free(bt, cookie, mobj);
 		return NULL;
 	}
 
