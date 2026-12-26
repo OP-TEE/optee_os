@@ -3,6 +3,7 @@
  * Copyright (c) 2021, Aspeed Technology Inc.
  */
 
+#include <assert.h>
 #include <console.h>
 #include <drivers/gic.h>
 #include <drivers/serial8250_uart.h>
@@ -50,6 +51,11 @@ register_phys_mem(MEM_AREA_IO_SEC, AHBC_BASE, SMALL_PAGE_SIZE);
 register_phys_mem(MEM_AREA_IO_NSEC, SCU_BASE, SMALL_PAGE_SIZE);
 
 #define AHBC_REG_WR_PROT	0x204
+#define AHBC_WR_PROT_TZM1	BIT(16)
+#define AHBC_WR_PROT_MASTER	BIT(28)
+#define AHBC_WR_PROT_RESET	BIT(29)
+#define AHBC_WR_PROT_ALL	(AHBC_WR_PROT_TZM1 | AHBC_WR_PROT_MASTER | \
+				 AHBC_WR_PROT_RESET)
 #define AHBC_TZP_ACCESS1	0x280
 #define AHBC_TZP_HACE		BIT(20)
 #define AHBC_TZM_ST(i)		(0x300 + ((i) * 0x10))
@@ -79,8 +85,22 @@ void plat_console_init(void)
 
 void plat_primary_init_early(void)
 {
+	const uint32_t start = CFG_TZDRAM_START | BIT(0);
+	/* AHBC304 stores the inclusive last page in bits [31:12]. */
+	const uint32_t end = CFG_TZDRAM_START + CFG_TZDRAM_SIZE -
+			     SMALL_PAGE_SIZE;
 	vaddr_t ahbc_virt = 0;
 	uint32_t tzm_perm = 0;
+	bool locked = false;
+
+	static_assert(CFG_TZDRAM_SIZE > 0);
+	static_assert(!(CFG_TZDRAM_START % SMALL_PAGE_SIZE));
+	static_assert(!(CFG_TZDRAM_SIZE % SMALL_PAGE_SIZE));
+	static_assert(CFG_TZDRAM_START >= CFG_DRAM_BASE);
+	static_assert((uint64_t)CFG_TZDRAM_START + CFG_TZDRAM_SIZE <=
+		      BIT64(32));
+	static_assert((uint64_t)CFG_TZDRAM_START + CFG_TZDRAM_SIZE <=
+		      (uint64_t)CFG_DRAM_BASE + CFG_DRAM_SIZE);
 
 	ahbc_virt = core_mmu_get_va(AHBC_BASE,
 				    MEM_AREA_IO_SEC, SMALL_PAGE_SIZE);
@@ -93,10 +113,25 @@ void plat_primary_init_early(void)
 		io_write32(ahbc_virt + AHBC_TZP_ACCESS1, AHBC_TZP_HACE);
 	}
 
-	io_write32(ahbc_virt + AHBC_TZM_PERM(0), tzm_perm);
-	io_write32(ahbc_virt + AHBC_TZM_ED(0),
-		   CFG_TZDRAM_START + CFG_TZDRAM_SIZE - 1);
-	io_write32(ahbc_virt + AHBC_TZM_ST(0),
-		   CFG_TZDRAM_START | BIT(0));
-	io_write32(ahbc_virt + AHBC_REG_WR_PROT, BIT(16));
+	locked = io_read32(ahbc_virt + AHBC_REG_WR_PROT) & AHBC_WR_PROT_TZM1;
+	if (!locked && !(io_read32(ahbc_virt + AHBC_TZM_ST(0)) & BIT(0))) {
+		io_write32(ahbc_virt + AHBC_TZM_PERM(0), tzm_perm);
+		io_write32(ahbc_virt + AHBC_TZM_ED(0), end);
+		io_write32(ahbc_virt + AHBC_TZM_ST(0), start);
+	}
+
+	if (io_read32(ahbc_virt + AHBC_TZM_ST(0)) != start ||
+	    io_read32(ahbc_virt + AHBC_TZM_ED(0)) != end ||
+	    io_read32(ahbc_virt + AHBC_TZM_PERM(0)) != tzm_perm)
+		panic();
+
+	/*
+	 * The AHBC204 bits are write-1-set. Besides the region, lock AHBC200
+	 * and AHBC208 so Non-secure software cannot change master privileges
+	 * or make a CA7 reset clear the TrustZone registers.
+	 */
+	io_write32(ahbc_virt + AHBC_REG_WR_PROT, AHBC_WR_PROT_ALL);
+	if ((io_read32(ahbc_virt + AHBC_REG_WR_PROT) & AHBC_WR_PROT_ALL) !=
+	    AHBC_WR_PROT_ALL)
+		panic();
 }
