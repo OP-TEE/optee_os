@@ -2533,7 +2533,7 @@ uint32_t thread_rpc_cmd(uint32_t cmd, size_t num_params,
 	return get_rpc_arg_res(arg, num_params, params);
 }
 
-static void thread_rpc_free(unsigned int bt, uint64_t cookie, struct mobj *mobj)
+static void rpc_shm_free(unsigned int bt, uint64_t cookie)
 {
 	struct thread_rpc_arg rpc_arg = { .call = {
 			.w1 = thread_get_tsd()->rpc_target_info,
@@ -2541,20 +2541,23 @@ static void thread_rpc_free(unsigned int bt, uint64_t cookie, struct mobj *mobj)
 		},
 	};
 	struct thread_param param = THREAD_PARAM_VALUE(IN, bt, cookie, 0);
-	uint32_t res2 = 0;
+
+	if (!get_rpc_arg(OPTEE_RPC_CMD_SHM_FREE, 1, &param, NULL))
+		thread_rpc(&rpc_arg);
+}
+
+static void thread_rpc_free(unsigned int bt, uint64_t cookie, struct mobj *mobj)
+{
 	uint32_t res = 0;
 
 	DMSG("freeing cookie %#"PRIx64, cookie);
 
-	res = get_rpc_arg(OPTEE_RPC_CMD_SHM_FREE, 1, &param, NULL);
-
 	mobj_put(mobj);
-	res2 = mobj_ffa_unregister_by_cookie(cookie);
-	if (res2)
+	res = mobj_ffa_unregister_by_cookie(cookie);
+	if (res)
 		DMSG("mobj_ffa_unregister_by_cookie(%#"PRIx64"): %#"PRIx32,
-		     cookie, res2);
-	if (!res)
-		thread_rpc(&rpc_arg);
+		     cookie, res);
+	rpc_shm_free(bt, cookie);
 }
 
 static struct mobj *thread_rpc_alloc(size_t size, size_t align, unsigned int bt)
@@ -2585,6 +2588,7 @@ static struct mobj *thread_rpc_alloc(size_t size, size_t align, unsigned int bt)
 	if (!mobj) {
 		DMSG("mobj_ffa_get_by_cookie(%#"PRIx64", %#x): failed",
 		     cookie, internal_offset);
+		rpc_shm_free(bt, cookie);
 		return NULL;
 	}
 
@@ -2592,13 +2596,13 @@ static struct mobj *thread_rpc_alloc(size_t size, size_t align, unsigned int bt)
 
 	if (mobj->size < size) {
 		DMSG("Mobj %#"PRIx64": wrong size", cookie);
-		mobj_put(mobj);
+		thread_rpc_free(bt, cookie, mobj);
 		return NULL;
 	}
 
 	if (mobj_inc_map(mobj)) {
 		DMSG("mobj_inc_map(%#"PRIx64"): failed", cookie);
-		mobj_put(mobj);
+		thread_rpc_free(bt, cookie, mobj);
 		return NULL;
 	}
 
@@ -2910,10 +2914,28 @@ static uint32_t get_ffa_version(uint32_t my_version)
 	return args.a0;
 }
 
+/* Caller holds my_rxtx.spinlock */
+static int spmc_relinquish_cookie(uint64_t cookie)
+{
+	struct ffa_mem_relinquish *relinquish_desc = my_rxtx.tx;
+	struct thread_smc_args args = {
+		.a0 = FFA_MEM_RELINQUISH,
+	};
+
+	memset(relinquish_desc, 0, sizeof(*relinquish_desc));
+	relinquish_desc->handle = cookie;
+	relinquish_desc->flags = 0;
+	relinquish_desc->endpoint_count = 1;
+	relinquish_desc->endpoint_id_array[0] = optee_core_lsp.sp_id;
+	thread_smccc(&args);
+
+	return get_ffa_ret_code(&args);
+}
+
 static void *spmc_retrieve_req(struct ffa_mem_transaction_x *trans,
 			       uint32_t *tot_len, uint32_t *frag_len)
 {
-	uint64_t cookie __maybe_unused = trans->global_handle;
+	uint64_t cookie = trans->global_handle;
 	struct ffa_mem_access_common *mem_acc = NULL;
 	struct ffa_mem_access_perm *perm_descr = NULL;
 	struct thread_smc_args args = {
@@ -2981,6 +3003,8 @@ static void *spmc_retrieve_req(struct ffa_mem_transaction_x *trans,
 		ffa_simple_call(FFA_RX_RELEASE, 0, 0, 0, 0);
 		EMSG("Memory transaction failure for cookie %#"PRIx64" rc %d",
 		     cookie, rc);
+		if (spmc_relinquish_cookie(cookie))
+			EMSG("Failed to relinquish cookie %#"PRIx64, cookie);
 		return NULL;
 	}
 
@@ -2992,22 +3016,14 @@ static void *spmc_retrieve_req(struct ffa_mem_transaction_x *trans,
 
 void thread_spmc_relinquish(uint64_t cookie)
 {
-	struct ffa_mem_relinquish *relinquish_desc = my_rxtx.tx;
-	struct thread_smc_args args = {
-		.a0 = FFA_MEM_RELINQUISH,
-	};
 	uint32_t exceptions = 0;
+	int rc = 0;
 
 	exceptions = cpu_spin_lock_xsave(&my_rxtx.spinlock);
-	memset(relinquish_desc, 0, sizeof(*relinquish_desc));
-	relinquish_desc->handle = cookie;
-	relinquish_desc->flags = 0;
-	relinquish_desc->endpoint_count = 1;
-	relinquish_desc->endpoint_id_array[0] = optee_core_lsp.sp_id;
-	thread_smccc(&args);
+	rc = spmc_relinquish_cookie(cookie);
 	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
 
-	if (!is_ffa_success(args.a0))
+	if (rc)
 		EMSG("Failed to relinquish cookie %#"PRIx64, cookie);
 }
 
@@ -3159,6 +3175,8 @@ struct mobj_ffa *thread_spmc_populate_mobj_from_rx(uint64_t cookie,
 out:
 	/* Release RX buffer after the mem retrieve request. */
 	ffa_simple_call(FFA_RX_RELEASE, 0, 0, 0, 0);
+	if (!ret && spmc_relinquish_cookie(cookie))
+		EMSG("Failed to relinquish cookie %#"PRIx64, cookie);
 out_unlock:
 	cpu_spin_unlock_xrestore(&my_rxtx.spinlock, exceptions);
 
