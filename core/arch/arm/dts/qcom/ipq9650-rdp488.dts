@@ -17,7 +17,8 @@
 
 	memory@80000000 {
 		device_type = "memory";
-		reg = <0x0 0x80000000 0x0 0x80000000>,
+		reg = <0x0 0x80000000 0x0 0x0a8fd000>,
+		      <0x0 0x8a900000 0x0 0x75700000>,
 		      <0x8 0x0 0x3 0x80000000>;
 	};
 
@@ -37,7 +38,18 @@
 
 		/* The memory OP-TEE runs from */
 		tzdram: optee@8a680000 {
-			reg = <0x0 0x8a680000 0x0 0x280000>;
+			reg = <0x0 0x8a680000 0x0 0x27d000>;
+			no-map;
+			qcom,xpu-qad = <QAD_APPS_SEC QAD_APPS_SEC>;
+		};
+
+		/*
+		 * The IPC buffers shared with TME-Lite, right after the memory
+		 * of OP-TEE. They are secure memory, so the DRAM above leaves
+		 * them out.
+		 */
+		tmel_ipc: tmel-ipc@8a8fd000 {
+			reg = <0x0 0x8a8fd000 0x0 0x3000>;
 			no-map;
 			qcom,xpu-qad = <QAD_APPS_SEC QAD_APPS_SEC>;
 		};
@@ -63,7 +75,7 @@
 		xpu@4060000 {
 			compatible = "qcom,xpu4-mpu";
 			reg = <0x0 0x4060000 0x0 0x2000>;
-			memory-region = <&tzdram>;
+			memory-region = <&tzdram>, <&tmel_ipc>;
 			qcom,resource-groups = <30 10>;
 			/* The unit uses the physical addresses of the two DRAM banks */
 			qcom,mpu-ranges = /bits/ 64 <0x80000000 0x80000000 0x80000000>,
