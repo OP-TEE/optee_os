@@ -40,6 +40,12 @@ register_ddr(DRAM2_BASE, DRAM2_SIZE);
 #endif
 #endif /*!CFG_DT*/
 
+#ifdef CFG_QCOM_TMEL_COM
+/* Non-cacheable, so TME-Lite sees the IPC data without cache maintenance */
+register_phys_mem(MEM_AREA_IO_SEC, TMEL_COM_IPC_BUF_ADDR,
+		  CFG_TMEL_COM_IPCBUF_CARVEOUT_SIZE);
+#endif
+
 static struct qcom_geni_uart_data console_data __nex_bss;
 
 void plat_trace_ext_puts(const char *str)
