@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 /*
- * Copyright 2018-2021, 2023 NXP
+ * Copyright 2018-2021, 2023, 2026 NXP
  *
  * CAAM RSA manager.
  * Implementation of RSA functions
@@ -427,66 +427,38 @@ static void do_free_publickey(struct rsa_public_key *key)
 }
 
 /*
- * Output the RSA keypair format 3 additional fields in bignumber object
+ * Output the RSA keypair private fields p, q, dp, dq and qp in bignum
+ * objects. The GP TEE_GenerateKey() function populates all the RSA key pair
+ * attributes, so they are returned whatever the private key format used by
+ * the CAAM for the private key operations.
  *
  * @key        [out] Keypair
  * @genkey     Key pair in local format
  */
-static TEE_Result gen_keypair_get_f3(struct rsa_keypair *key,
-				     struct caam_rsa_keypair *genkey)
+static TEE_Result gen_keypair_get_crt(struct rsa_keypair *key,
+				      struct caam_rsa_keypair *genkey)
 {
+	const struct {
+		struct bignum *out;
+		struct caamkey *in;
+	} crt[] = {
+		{ .out = key->p, .in = &genkey->p },
+		{ .out = key->q, .in = &genkey->q },
+		{ .out = key->dp, .in = &genkey->dp },
+		{ .out = key->dq, .in = &genkey->dq },
+		{ .out = key->qp, .in = &genkey->qp },
+	};
 	enum caam_status status = CAAM_FAILURE;
+	size_t n = 0;
 
-	caam_key_cache_op(TEE_CACHEINVALIDATE, &genkey->dp);
-	caam_key_cache_op(TEE_CACHEINVALIDATE, &genkey->dq);
-	caam_key_cache_op(TEE_CACHEINVALIDATE, &genkey->qp);
+	for (n = 0; n < ARRAY_SIZE(crt); n++) {
+		caam_key_cache_op(TEE_CACHEINVALIDATE, crt[n].in);
+		RSA_DUMPBUF("CRT", crt[n].in->buf.data, crt[n].in->buf.length);
 
-	RSA_DUMPBUF("dp", genkey->dp.buf.data, genkey->dp.buf.length);
-	RSA_DUMPBUF("dq", genkey->dq.buf.data, genkey->dq.buf.length);
-	RSA_DUMPBUF("qp", genkey->qp.buf.data, genkey->qp.buf.length);
-
-	status = caam_key_serialize_to_bn(key->dp, &genkey->dp);
-	if (status)
-		return caam_status_to_tee_result(status);
-
-	status = caam_key_serialize_to_bn(key->dq, &genkey->dq);
-	if (status)
-		return caam_status_to_tee_result(status);
-
-	status = caam_key_serialize_to_bn(key->qp, &genkey->qp);
-	if (status)
-		return caam_status_to_tee_result(status);
-
-	return TEE_SUCCESS;
-}
-
-/*
- * Output the RSA keypair format 2 additional fields in big number object
- *
- * @key        [out] Keypair
- * @genkey     Key pair in local format
- */
-static TEE_Result gen_keypair_get_f2(struct rsa_keypair *key,
-				     struct caam_rsa_keypair *genkey)
-{
-	enum caam_status status = CAAM_FAILURE;
-
-	caam_key_cache_op(TEE_CACHEINVALIDATE, &genkey->q);
-	caam_key_cache_op(TEE_CACHEINVALIDATE, &genkey->p);
-
-	RSA_DUMPBUF("p", genkey->p.buf.data, genkey->p.buf.length);
-	RSA_DUMPBUF("q", genkey->q.buf.data, genkey->q.buf.length);
-
-	status = caam_key_serialize_to_bn(key->p, &genkey->p);
-	if (status)
-		return caam_status_to_tee_result(status);
-
-	status = caam_key_serialize_to_bn(key->q, &genkey->q);
-	if (status)
-		return caam_status_to_tee_result(status);
-
-	if (genkey->format > RSA_PRIVATE_KEY_FORMAT_2)
-		return gen_keypair_get_f3(key, genkey);
+		status = caam_key_serialize_to_bn(crt[n].out, crt[n].in);
+		if (status)
+			return caam_status_to_tee_result(status);
+	}
 
 	return TEE_SUCCESS;
 }
@@ -535,8 +507,6 @@ static TEE_Result do_gen_keypair(struct rsa_keypair *key, size_t key_size)
 	size_t key_size_bytes = key_size / 8;
 
 	RSA_TRACE("Generate Keypair of %zu bits", key_size);
-
-	genkey.format = CFG_NXP_CAAM_RSA_KEY_FORMAT;
 
 	/* Allocate the job used to prepare the operation */
 	desc = caam_calloc_desc(MAX_DESC_KEY_FINISH);
@@ -595,36 +565,35 @@ static TEE_Result do_gen_keypair(struct rsa_keypair *key, size_t key_size)
 		goto exit_gen_keypair;
 	}
 
-	if (genkey.format > RSA_PRIVATE_KEY_FORMAT_2) {
-		genkey.dp.key_type = key_type;
-		genkey.dp.sec_size = key_size_bytes / 2;
-		genkey.dp.is_blob = false;
+	/* Allocate the CRT parameters dp, dq and qp, for every key format */
+	genkey.dp.key_type = key_type;
+	genkey.dp.sec_size = key_size_bytes / 2;
+	genkey.dp.is_blob = false;
 
-		retstatus = caam_key_alloc(&genkey.dp);
-		if (retstatus != CAAM_NO_ERROR) {
-			ret = caam_status_to_tee_result(retstatus);
-			goto exit_gen_keypair;
-		}
+	retstatus = caam_key_alloc(&genkey.dp);
+	if (retstatus != CAAM_NO_ERROR) {
+		ret = caam_status_to_tee_result(retstatus);
+		goto exit_gen_keypair;
+	}
 
-		genkey.dq.key_type = key_type;
-		genkey.dq.sec_size = key_size_bytes / 2;
-		genkey.dq.is_blob = false;
+	genkey.dq.key_type = key_type;
+	genkey.dq.sec_size = key_size_bytes / 2;
+	genkey.dq.is_blob = false;
 
-		retstatus = caam_key_alloc(&genkey.dq);
-		if (retstatus != CAAM_NO_ERROR) {
-			ret = caam_status_to_tee_result(retstatus);
-			goto exit_gen_keypair;
-		}
+	retstatus = caam_key_alloc(&genkey.dq);
+	if (retstatus != CAAM_NO_ERROR) {
+		ret = caam_status_to_tee_result(retstatus);
+		goto exit_gen_keypair;
+	}
 
-		genkey.qp.key_type = key_type;
-		genkey.qp.sec_size = key_size_bytes / 2;
-		genkey.qp.is_blob = false;
+	genkey.qp.key_type = key_type;
+	genkey.qp.sec_size = key_size_bytes / 2;
+	genkey.qp.is_blob = false;
 
-		retstatus = caam_key_alloc(&genkey.qp);
-		if (retstatus != CAAM_NO_ERROR) {
-			ret = caam_status_to_tee_result(retstatus);
-			goto exit_gen_keypair;
-		}
+	retstatus = caam_key_alloc(&genkey.qp);
+	if (retstatus != CAAM_NO_ERROR) {
+		ret = caam_status_to_tee_result(retstatus);
+		goto exit_gen_keypair;
 	}
 
 	crypto_bignum_bn2bin(key->e, genkey.e.data);
@@ -658,45 +627,28 @@ static TEE_Result do_gen_keypair(struct rsa_keypair *key, size_t key_size)
 	caam_desc_add_ptr(desc, genkey.d.buf.paddr);
 	caam_desc_add_ptr(desc, virt_to_phys(size_d_gen_val_ptr));
 
-	if (genkey.format > RSA_PRIVATE_KEY_FORMAT_2) {
-		caam_desc_add_ptr(desc, genkey.dp.buf.paddr);
-		caam_desc_add_ptr(desc, genkey.dq.buf.paddr);
-		caam_desc_add_ptr(desc, genkey.qp.buf.paddr);
+	caam_desc_add_ptr(desc, genkey.dp.buf.paddr);
+	caam_desc_add_ptr(desc, genkey.dq.buf.paddr);
+	caam_desc_add_ptr(desc, genkey.qp.buf.paddr);
 
-		switch (key_type) {
-		case CAAM_KEY_PLAIN_TEXT:
-			caam_desc_add_word(desc, RSA_FINAL_KEY(ALL, NONE));
-			break;
-		case CAAM_KEY_BLACK_ECB:
-			caam_desc_add_word(desc, RSA_FINAL_KEY(ALL, ECB));
-			break;
-		case CAAM_KEY_BLACK_CCM:
-			caam_desc_add_word(desc, RSA_FINAL_KEY(ALL, CCM));
-			break;
-		default:
-			ret = TEE_ERROR_GENERIC;
-			goto exit_gen_keypair;
-		}
-
-		caam_key_cache_op(TEE_CACHEFLUSH, &genkey.dp);
-		caam_key_cache_op(TEE_CACHEFLUSH, &genkey.dq);
-		caam_key_cache_op(TEE_CACHEFLUSH, &genkey.qp);
-	} else {
-		switch (key_type) {
-		case CAAM_KEY_PLAIN_TEXT:
-			caam_desc_add_word(desc, RSA_FINAL_KEY(N_D, NONE));
-			break;
-		case CAAM_KEY_BLACK_ECB:
-			caam_desc_add_word(desc, RSA_FINAL_KEY(N_D, ECB));
-			break;
-		case CAAM_KEY_BLACK_CCM:
-			caam_desc_add_word(desc, RSA_FINAL_KEY(N_D, CCM));
-			break;
-		default:
-			ret = TEE_ERROR_GENERIC;
-			goto exit_gen_keypair;
-		}
+	switch (key_type) {
+	case CAAM_KEY_PLAIN_TEXT:
+		caam_desc_add_word(desc, RSA_FINAL_KEY(ALL, NONE));
+		break;
+	case CAAM_KEY_BLACK_ECB:
+		caam_desc_add_word(desc, RSA_FINAL_KEY(ALL, ECB));
+		break;
+	case CAAM_KEY_BLACK_CCM:
+		caam_desc_add_word(desc, RSA_FINAL_KEY(ALL, CCM));
+		break;
+	default:
+		ret = TEE_ERROR_GENERIC;
+		goto exit_gen_keypair;
 	}
+
+	caam_key_cache_op(TEE_CACHEFLUSH, &genkey.dp);
+	caam_key_cache_op(TEE_CACHEFLUSH, &genkey.dq);
+	caam_key_cache_op(TEE_CACHEFLUSH, &genkey.qp);
 
 	desclen = caam_desc_get_len(desc);
 	caam_desc_update_hdr(desc, DESC_HEADER_IDX(desclen, desclen - 1));
@@ -746,8 +698,7 @@ static TEE_Result do_gen_keypair(struct rsa_keypair *key, size_t key_size)
 			goto exit_gen_keypair;
 		}
 
-		if (genkey.format > RSA_PRIVATE_KEY_FORMAT_1)
-			ret = gen_keypair_get_f2(key, &genkey);
+		ret = gen_keypair_get_crt(key, &genkey);
 	} else {
 		RSA_TRACE("CAAM Status 0x%08" PRIx32, jobctx.status);
 		ret = job_status_to_tee_result(jobctx.status);
@@ -1453,7 +1404,7 @@ static TEE_Result do_caam_decrypt(struct drvcrypt_rsa_ed *rsa_data,
 			goto exit_decrypt;
 		}
 		/* Allocate two temporary buffers used by the CAAM */
-		tmp_1.key_type = CAAM_KEY_PLAIN_TEXT;
+		tmp_1.key_type = get_caam_key_type(key);
 		tmp_1.sec_size = key.p.sec_size;
 		tmp_1.is_blob = false;
 
@@ -1463,7 +1414,7 @@ static TEE_Result do_caam_decrypt(struct drvcrypt_rsa_ed *rsa_data,
 			goto exit_decrypt;
 		}
 
-		tmp_2.key_type = CAAM_KEY_PLAIN_TEXT;
+		tmp_2.key_type = get_caam_key_type(key);
 		tmp_2.sec_size = key.q.sec_size;
 		tmp_2.is_blob = false;
 
