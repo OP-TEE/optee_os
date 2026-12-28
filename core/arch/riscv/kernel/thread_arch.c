@@ -198,6 +198,12 @@ void thread_scall_handler(struct thread_scall_regs *regs)
 	struct ts_session *sess = NULL;
 	uint32_t state = 0;
 
+	/*
+	 * The trap cleared the global interrupt enable. CSR_XIE is still
+	 * zero, so nothing is taken before the sources are unmasked below.
+	 */
+	set_csr(CSR_XSTATUS, CSR_XSTATUS_IE);
+
 	/* Enable native interrupts */
 	state = thread_get_exceptions();
 	thread_unmask_exceptions(state & ~THREAD_EXCP_NATIVE_INTR);
