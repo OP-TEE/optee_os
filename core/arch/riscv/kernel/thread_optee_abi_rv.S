@@ -83,14 +83,15 @@ FUNC thread_rpc_xstatus , :
 	csrr	a2, CSR_XSTATUS
 
 	/* Mask all maskable exceptions before switching to temporary stack */
-	csrw	CSR_XIE, x0
+	csrrw	a3, CSR_XIE, x0
 
-	/* Save return address xSTATUS and pointer to rv */
+	/* Save return address, xSTATUS, xIE and pointer to rv */
 	STR	a0, REGOFF(0)(sp)
 	STR	a1, REGOFF(1)(sp)
 	STR	s0, REGOFF(2)(sp)
 	STR	ra, REGOFF(3)(sp)
 	STR	a2, REGOFF(4)(sp)
+	STR	a3, REGOFF(5)(sp)
 #ifdef CFG_UNWIND
 	addi	s0, sp, REGOFF(8)
 #endif
@@ -102,6 +103,9 @@ FUNC thread_rpc_xstatus , :
 	store_xregs a0, THREAD_CTX_REG_RA, REG_RA, REG_TP
 	store_xregs a0, THREAD_CTX_REG_S0, REG_S0, REG_S1
 	store_xregs a0, THREAD_CTX_REG_S2, REG_S2, REG_S11
+	/* Save xIE, thread_resume() restores it */
+	LDR	a1, REGOFF(5)(sp)
+	store_xregs a0, THREAD_CTX_REG_IE, REG_A1
 
 	/* Get to tmp stack */
 	jal	thread_get_tmp_sp
