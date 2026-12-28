@@ -6,6 +6,7 @@
 #include <crypto/crypto.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string_ext.h>
 #include <tee/tee_cryp_pbkdf2.h>
 #include <tee/tee_cryp_utl.h>
 #include <utee_defines.h>
@@ -27,7 +28,7 @@ struct pbkdf2_parms {
 static TEE_Result pbkdf2_f(uint8_t *out, size_t len, uint32_t idx,
 			   struct hmac_parms *h, struct pbkdf2_parms *p)
 {
-	TEE_Result res;
+	TEE_Result res = TEE_SUCCESS;
 	uint8_t u[TEE_MAX_HASH_SIZE];
 	uint32_t be_index;
 	size_t i, j;
@@ -36,14 +37,14 @@ static TEE_Result pbkdf2_f(uint8_t *out, size_t len, uint32_t idx,
 	for (i = 1; i <= p->iteration_count; i++) {
 		res = crypto_mac_init(h->ctx, p->password, p->password_len);
 		if (res != TEE_SUCCESS)
-			return res;
+			goto out;
 
 		if (i == 1) {
 			if (p->salt && p->salt_len) {
 				res = crypto_mac_update(h->ctx, p->salt,
 							p->salt_len);
 				if (res != TEE_SUCCESS)
-					return res;
+					goto out;
 			}
 
 			be_index = TEE_U32_TO_BIG_ENDIAN(idx);
@@ -51,21 +52,24 @@ static TEE_Result pbkdf2_f(uint8_t *out, size_t len, uint32_t idx,
 			res = crypto_mac_update(h->ctx, (uint8_t *)&be_index,
 						sizeof(be_index));
 			if (res != TEE_SUCCESS)
-				return res;
+				goto out;
 		} else {
 			res = crypto_mac_update(h->ctx, u, h->hash_len);
 			if (res != TEE_SUCCESS)
-				return res;
+				goto out;
 		}
 
 		res = crypto_mac_final(h->ctx, u, sizeof(u));
 		if (res != TEE_SUCCESS)
-			return res;
+			goto out;
 
 		for (j = 0; j < len; j++)
 			out[j] ^= u[j];
 	}
-	return TEE_SUCCESS;
+
+out:
+	memzero_explicit(u, sizeof(u));
+	return res;
 }
 
 TEE_Result tee_cryp_pbkdf2(uint32_t hash_id, const uint8_t *password,
