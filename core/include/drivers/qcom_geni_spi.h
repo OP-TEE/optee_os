@@ -109,6 +109,8 @@ struct qup_spi_data {
 	struct mutex lock;
 	/* Set on a fully-successful configure(); gates start()/txrx(). */
 	bool configured;
+	uint8_t dfs_idx;
+	uint32_t clk_div;
 	/* Set on a fully-successful start(); gates txrx()/end(). */
 	bool started;
 	const uint8_t *tx_buf;
