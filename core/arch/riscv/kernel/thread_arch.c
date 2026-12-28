@@ -223,6 +223,9 @@ void thread_scall_handler(struct thread_scall_regs *regs)
 		setup_unwind_user_mode(regs);
 	}
 
+	/* Keep ssp and CSR_XEPC intact from here until XRET */
+	thread_mask_exceptions(THREAD_EXCP_ALL);
+
 	/*
 	 * The thread may have been suspended and resumed on any hart
 	 * while the syscall ran, put the user shadow stack pointer back
