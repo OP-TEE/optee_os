@@ -7,6 +7,7 @@
 #include <crypto/crypto.h>
 #include <crypto/crypto_impl.h>
 #include <stdlib.h>
+#include <stdlib_ext.h>
 #include <string.h>
 #include <tee_api_types.h>
 #include <tomcrypt_private.h>
@@ -61,7 +62,7 @@ static TEE_Result ltc_hmac_final(struct crypto_mac_ctx *ctx, uint8_t *digest,
 
 static void ltc_hmac_free_ctx(struct crypto_mac_ctx *ctx)
 {
-	free(to_hmac_ctx(ctx));
+	free_wipe(to_hmac_ctx(ctx));
 }
 
 static void ltc_hmac_copy_state(struct crypto_mac_ctx *dst_ctx,
