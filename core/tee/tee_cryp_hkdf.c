@@ -6,6 +6,7 @@
 #include <crypto/crypto.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string_ext.h>
 #include <tee/tee_cryp_hkdf.h>
 #include <tee/tee_cryp_utl.h>
 #include <utee_defines.h>
@@ -138,6 +139,7 @@ static TEE_Result hkdf_expand(uint32_t hash_id, const uint8_t *prk,
 
 out:
 	crypto_mac_free_ctx(ctx);
+	memzero_explicit(tn, sizeof(tn));
 	return res;
 }
 
@@ -152,10 +154,10 @@ TEE_Result tee_cryp_hkdf(uint32_t hash_id, const uint8_t *ikm, size_t ikm_len,
 
 	res = hkdf_extract(hash_id, ikm, ikm_len, salt, salt_len, prk,
 			   &prk_len);
-	if (res != TEE_SUCCESS)
-		return res;
-	res = hkdf_expand(hash_id, prk, prk_len, info, info_len, okm,
-			  okm_len);
+	if (res == TEE_SUCCESS)
+		res = hkdf_expand(hash_id, prk, prk_len, info, info_len, okm,
+				  okm_len);
+	memzero_explicit(prk, sizeof(prk));
 
 	return res;
 }
