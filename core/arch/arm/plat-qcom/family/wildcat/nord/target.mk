@@ -19,5 +19,7 @@ endif
 
 CFG_QCOM_TLMM ?= y
 
+CFG_QCOM_DIAG_LOG ?= $(CFG_TEE_CORE_DEBUG)
+
 $(call force,CFG_QCOM_CSRNG,y)
 CFG_WITH_SOFTWARE_PRNG ?= n
