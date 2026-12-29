@@ -1,5 +1,10 @@
 PLATFORM_FLAVOR ?= generic
 
+# CFG_INSECURE defaults to y in mk/config.mk, but that file is included
+# after this one (see core/core.mk). Set the default here as well since
+# the HUK key check below depends on it.
+CFG_INSECURE ?= y
+
 include core/arch/arm/cpu/cortex-armv8-0.mk
 
 CFG_MMAP_REGIONS ?= 24
@@ -123,6 +128,12 @@ CFG_VERSAL_HUK ?= y
 CFG_VERSAL_HUK_KEY ?= 12
 ifneq ($(CFG_VERSAL_HUK_KEY),$(filter 6 7 11 12,$(firstword $(CFG_VERSAL_HUK_KEY))))
 $(error Invalid value: CFG_VERSAL_HUK_KEY=$(CFG_VERSAL_HUK_KEY))
+endif
+
+ifeq ($(CFG_VERSAL_HUK_KEY),12)
+ifneq ($(CFG_INSECURE),y)
+$(error CFG_VERSAL_HUK_KEY=12 uses a development key and requires CFG_INSECURE=y)
+endif
 endif
 
 ifeq ($(PLATFORM_FLAVOR),net)
