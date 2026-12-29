@@ -557,26 +557,10 @@ enum pkcs11_rc entry_find_objects_init(struct pkcs11_client *client,
 	TEE_Free(template);
 	template = NULL;
 
-	switch (get_class(req_attrs)) {
-	case PKCS11_CKO_UNDEFINED_ID:
-	/* Unspecified class searches among data objects */
-	case PKCS11_CKO_SECRET_KEY:
-	case PKCS11_CKO_PUBLIC_KEY:
-	case PKCS11_CKO_PRIVATE_KEY:
-	case PKCS11_CKO_DATA:
-	case PKCS11_CKO_CERTIFICATE:
-		break;
-	default:
-		EMSG("Find object of class %s (%"PRIu32") is not supported",
-		     id2str_class(get_class(req_attrs)),
-		     get_class(req_attrs));
-		rc = PKCS11_CKR_ARGUMENTS_BAD;
-		goto out;
-	}
-
 	/*
 	 * Scan all objects (sessions and persistent ones) and set a list of
-	 * candidates that match caller attributes.
+	 * candidates that match caller attributes. A class the token does
+	 * not hold, such as a vendor defined one, matches no object.
 	 */
 
 	/* Scan all session objects first */
