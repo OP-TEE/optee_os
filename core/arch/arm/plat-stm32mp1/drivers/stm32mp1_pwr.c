@@ -175,7 +175,8 @@ DECLARE_KEEP_PAGER(stm32mp1_pwr_regu_dt_desc);
 
 struct regulator *stm32mp1_pwr_get_regulator(enum pwr_regulator id)
 {
-	if (id < ARRAY_SIZE(pwr_regu_device))
+	/* Only return regulators registered by the PWR regulator driver */
+	if (id < ARRAY_SIZE(pwr_regu_device) && pwr_regu_device[id].ops)
 		return pwr_regu_device + id;
 
 	return NULL;
