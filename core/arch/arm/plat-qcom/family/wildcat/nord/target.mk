@@ -23,3 +23,11 @@ $(call force,CFG_QCOM_CSRNG,y)
 CFG_WITH_SOFTWARE_PRNG ?= n
 
 CFG_CORE_EL3_SPMC ?= y
+
+$(call force,CFG_EMBED_DTB,y)
+CFG_EMBED_DTB_SOURCE_FILE ?= qcom/nord-rrd.dts
+
+# Dynamic mappings in reserved VA space: FF-A manifest (2-4 MiB), GICD
+# (2 MiB), GICR (6 MiB) and CSRNG (2 MiB) total 12-14 MiB, exceeding the
+# 10 MiB default.
+CFG_RESERVED_VASPACE_SIZE ?= (16 * 1024 * 1024)
