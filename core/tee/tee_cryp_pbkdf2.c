@@ -73,6 +73,7 @@ TEE_Result tee_cryp_pbkdf2(uint32_t hash_id, const uint8_t *password,
 			   size_t salt_len, uint32_t iteration_count,
 			   uint8_t *derived_key, size_t derived_key_len)
 {
+	static const uint8_t zero_password[1];
 	TEE_Result res;
 	size_t i, l, r;
 	uint8_t *out = derived_key;
@@ -88,6 +89,17 @@ TEE_Result tee_cryp_pbkdf2(uint32_t hash_id, const uint8_t *password,
 	res = crypto_mac_alloc_ctx(&hmac_parms.ctx, hmac_parms.algo);
 	if (res != TEE_SUCCESS)
 		return res;
+
+	/*
+	 * The password is the HMAC key, and it may be empty. HMAC pads its
+	 * key with zeros to the hash block size, so an empty key gives the
+	 * same MAC as a key of one zero byte. Pass that key instead, as some
+	 * HMAC implementations refuse an empty one.
+	 */
+	if (!password_len) {
+		password = zero_password;
+		password_len = sizeof(zero_password);
+	}
 
 	pbkdf2_parms.password = password;
 	pbkdf2_parms.password_len = password_len;
