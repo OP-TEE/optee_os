@@ -22,7 +22,7 @@ register_phys_mem_pgdir(MEM_AREA_IO_NSEC, GENI_UART_REG_BASE,
 			GENI_UART_REG_SIZE);
 
 /* A DT, if there is one, gives the GIC bases and the DRAM */
-#ifndef CFG_DT
+#if !defined(CFG_EMBED_DTB) && !defined(CFG_EXTERNAL_DT)
 register_phys_mem_pgdir(MEM_AREA_IO_SEC, GICD_BASE, GIC_DIST_REG_SIZE);
 #ifdef _CFG_ARM_GIC_V3_OR_V4
 register_phys_mem_pgdir(MEM_AREA_IO_SEC, GICR_BASE,
@@ -38,7 +38,7 @@ register_ddr(DRAM1_BASE, DRAM1_SIZE);
 #ifdef DRAM2_BASE
 register_ddr(DRAM2_BASE, DRAM2_SIZE);
 #endif
-#endif /*!CFG_DT*/
+#endif /*!CFG_EMBED_DTB && !CFG_EXTERNAL_DT*/
 
 static struct qcom_geni_uart_data console_data __nex_bss;
 
@@ -71,7 +71,7 @@ boot_final(platform_banner);
 
 void boot_primary_init_intc(void)
 {
-#ifdef CFG_DT
+#if defined(CFG_EMBED_DTB) || defined(CFG_EXTERNAL_DT)
 	if (gic_init_from_dt())
 		panic("No usable GIC node in the DT");
 #elif defined(_CFG_ARM_GIC_V3_OR_V4)
