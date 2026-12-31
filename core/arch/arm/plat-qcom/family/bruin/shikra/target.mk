@@ -12,6 +12,9 @@ CFG_QCOM_TLMM ?= y
 
 CFG_QCOM_HWKM ?= y
 
+CFG_QCOM_SMEM ?= y
+CFG_QCOM_SOCINFO ?= $(CFG_QCOM_SMEM)
+
 # cff7d191-7ca0-4784-af13-48223b9a4fbe identifies the PAS early TA. Embed it
 # so its normal-world PIL/PAS service is available before the REE filesystem.
 CFG_QCOM_PAS_PTA ?= y
