@@ -12,9 +12,12 @@
 
 /* QDSP6SS boot registers, relative to the QDSP6SS block of a subsystem */
 #define QDSP6SS_RST_EVB			0x010
+#define QDSP6SS_RET_CFG			0x01c
 #define QDSP6SS_BOOT_CORE_START		0x400
 #define QDSP6SS_BOOT_CMD		0x404
 #define QDSP6SS_BOOT_STATUS		0x408
+#define QDSP6SS_BOOT_AUTO_BREAK_EN	0x410
+#define QDSP6SS_BOOT_RESUME_CMD		0x414
 
 /* An EVB address register holds the entry address >> 4 in bits [27:4] */
 #define QDSP6SS_EVB_ADDR_MASK		GENMASK_32(27, 4)

@@ -37,6 +37,7 @@ enum qcom_clk_group {
 	QCOM_CLKS_GPDSP0,
 	QCOM_CLKS_GPDSP1,
 	QCOM_CLKS_LMCU,
+	QCOM_CLKS_MODEM,
 	QCOM_CLKS_MAX,
 };
 
