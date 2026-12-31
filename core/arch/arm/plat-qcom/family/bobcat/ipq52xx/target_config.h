@@ -8,8 +8,8 @@
 
 #define GENI_UART_REG_BASE		UL(0x1A84000)
 
-/* The LM profile has no DT, so it gives the DRAM and the GIC bases here */
-#ifndef CFG_DT
+/* Profiles without embedded/external DT use static DRAM and GIC bases */
+#if !defined(CFG_EMBED_DTB) && !defined(CFG_EXTERNAL_DT)
 #define DRAM0_BASE			UL(0x80000000)
 #define DRAM0_SIZE			UL(0x80000000)
 #define DRAM1_BASE			ULL(0x800000000)

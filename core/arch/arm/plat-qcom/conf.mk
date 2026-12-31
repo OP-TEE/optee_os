@@ -18,6 +18,8 @@ $(call force,CFG_CORE_LARGE_PHYS_ADDR,y)
 $(call force,CFG_CORE_RESERVED_SHM,n)
 $(call force,CFG_CRYPTO_WITH_CE,y)
 $(call force,CFG_HW_UNIQUE_KEY_LENGTH,32)
+$(call force,CFG_EXTERNAL_DT,n)
+$(call force,CFG_DT_ADDR,0)
 
 CFG_QCOM_GENI_UART ?= y
 
@@ -62,12 +64,5 @@ ifeq ($(CFG_QCOM_PAS_AUTH),y)
 CFG_PAS_TA_HEAP_SIZE := (1024 * 1024)
 endif
 
-# A target that embeds its DT names the DTS of its base board
-ifneq ($(strip $(CFG_EMBED_DTB_SOURCE_FILE)),)
-# The embedded DTB is OP-TEE's own, leave the non-secure DTB alone
-$(call force,CFG_EXTERNAL_DT,n)
-# x2 is not a DTB (get_aslr_seed() would read it with CFG_DT=y)
-$(call force,CFG_DT_ADDR,0)
 # Qualcomm clocks are acquired by name, not described in DT
 CFG_DRIVERS_CLK_DT ?= n
-endif

@@ -7,8 +7,8 @@
 #ifndef ARCH_CONFIG_H
 #define ARCH_CONFIG_H
 
-/* The targets with a DT take these from it */
-#ifndef CFG_DT
+/* Targets without embedded/external DT take these from static config */
+#if !defined(CFG_EMBED_DTB) && !defined(CFG_EXTERNAL_DT)
 #define GICD_BASE			UL(0x17a00000)
 #define GICR_BASE			UL(0x17a60000)
 #endif
