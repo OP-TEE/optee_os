@@ -17,10 +17,8 @@
 #define ASU_RTCA_FW_INFO_MAP_SIZE	0x200U
 
 /*
- * Cached mapping for the RTCA FW-info region. Created once and never
- * unmapped - core_mmu_remove_mapping() would also tear down asu_main.c's
- * shared channel-memory mapping in the same translation block, causing a
- * data abort on the next ASU queue access.
+ * Cached mapping for the RTCA FW-info region, created on first use and
+ * kept for the later reads.
  */
 static void *asu_rtca_fw_info_base;
 

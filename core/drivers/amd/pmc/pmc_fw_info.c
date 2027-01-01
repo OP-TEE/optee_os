@@ -25,10 +25,7 @@ TEE_Result pmc_rtca_get_version(uint8_t *major, uint8_t *minor)
 	if (!major || !minor)
 		return TEE_ERROR_BAD_PARAMETERS;
 
-	/*
-	 * Same block as PLAT_SST_BASE, kept statically mapped by main.c; no
-	 * dynamic map/unmap here so as not to tear down that shared mapping.
-	 */
+	/* Same block as PLAT_SST_BASE, which main.c maps statically */
 	rtca = (vaddr_t)phys_to_virt(PMC_RTCA_BASEADDR, MEM_AREA_IO_SEC,
 				     PMC_RTCA_FW_INFO_MAP_SIZE);
 	if (!rtca) {
