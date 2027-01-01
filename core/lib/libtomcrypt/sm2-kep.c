@@ -251,6 +251,7 @@ static TEE_Result sm2_kep_compute_S(uint8_t *S, size_t S_len, uint8_t flag,
 
 out:
 	crypto_hash_free_ctx(ctx);
+	memzero_explicit(buf, sizeof(buf));
 	return res;
 
 }
@@ -504,6 +505,7 @@ out:
 	mp_montgomery_free(mp);
 	ltc_ecc_del_point(U);
 	mp_clear_multi(x1bar, x2bar, tA, h, htA, mu, ma, one, NULL);
+	memzero_explicit(xUyUZAZB, sizeof(xUyUZAZB));
 	return res;
 }
 

@@ -8,6 +8,7 @@
 #include <io.h>
 #include <stdint.h>
 #include <string.h>
+#include <string_ext.h>
 #include <tee_api_types.h>
 #include <unistd.h>
 #include <utee_defines.h>
@@ -56,6 +57,7 @@ TEE_Result sm2_kdf(const uint8_t *Z, size_t Z_len, uint8_t *t, size_t tlen)
 
 		if (remain < TEE_SM3_HASH_SIZE) {
 			memcpy(out, tmp, remain);
+			memzero_explicit(tmp, sizeof(tmp));
 			break;
 		}
 
