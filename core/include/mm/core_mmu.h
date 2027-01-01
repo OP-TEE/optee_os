@@ -603,8 +603,57 @@ static inline bool core_mmu_is_shm_cached(void)
 	return mattr_is_cached(core_mmu_type_to_attr(MEM_AREA_NSEC_SHM));
 }
 
+/*
+ * core_mmu_remove_mapping() - remove a mapping made by core_mmu_add_mapping()
+ * @type:	Memory type the mapping was added with
+ * @addr:	Virtual address in the mapping, as returned by
+ *		core_mmu_add_mapping()
+ * @len:	Length in bytes of a range inside the mapping, which doesn't
+ *		have to be the range that was added
+ *
+ * Drops one user of the mapping, which is removed with its last user.
+ * The other entries of the memory map have no users: they are left as they
+ * are and TEE_SUCCESS is returned. The virtual address space of a mapping is
+ * only given back if it was the last one added, see core_mmu_add_mapping().
+ *
+ * See core_mmu_add_mapping() for what the caller must ensure.
+ *
+ * @returns:	TEE_SUCCESS on success, TEE_ERROR_XXX on error
+ */
 TEE_Result core_mmu_remove_mapping(enum teecore_memtypes type, void *addr,
 				   size_t len);
+
+/*
+ * core_mmu_add_mapping() - map physical memory at run time
+ * @type:	Memory type, gives the attributes of the mapping
+ * @addr:	Physical address
+ * @len:	Length in bytes
+ *
+ * This is for small mappings. The mapping is rounded out to whole
+ * translation blocks (CORE_MMU_PGDIR_SIZE), so the memory next to the range
+ * is mapped with the attributes of @type too.
+ *
+ * If the range is already inside a mapping of @type, that mapping is used.
+ * A mapping added by this function counts its users and is removed with the
+ * last one: it stays mapped until each call that returned a pointer into it
+ * has a matching core_mmu_remove_mapping().
+ *
+ * The virtual address space comes from MEM_AREA_RES_VASPACE in the order of
+ * the calls and is only given back for the mapping added last, so mappings
+ * should be removed in the reverse order.
+ *
+ * The functions don't serialize: the caller must make sure that
+ * core_mmu_add_mapping() and core_mmu_remove_mapping() aren't called
+ * concurrently. With CFG_NS_VIRTUALIZATION each guest partition gets a copy
+ * of the memory map when it is created, so the functions should be used by the
+ * nexus before that. A mapping added or removed later is not seen by the
+ * partitions that exist. What a guest adds is mapped in its own translation
+ * tables but only recorded in the memory map of the nexus, which still treats
+ * that virtual address as free, and a guest can't remove a mapping as it only
+ * sees its own copy.
+ *
+ * @returns:	Virtual address of @addr, or NULL on failure
+ */
 void *core_mmu_add_mapping(enum teecore_memtypes type, paddr_t addr,
 			   size_t len);
 
